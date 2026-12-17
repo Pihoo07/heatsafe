@@ -1,0 +1,10 @@
+{
+  "upload_id": "upload_001",
+  "upload_url": "https://example.invalid/mock-upload",
+  "object_key": "uploads/upload_001/living_room.jpg",
+  "expires_in": 300,
+  "upload_method": "PUT",
+  "headers": {
+    "Content-Type": "image/jpeg"
+  }
+}
