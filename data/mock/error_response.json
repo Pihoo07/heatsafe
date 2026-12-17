@@ -1,0 +1,13 @@
+{
+  "status": "error",
+  "error_code": "INVALID_REQUEST",
+  "message": "The submitted request is invalid.",
+  "details": [
+    {
+      "field": "heating_devices[0].power_watts",
+      "message": "Power must be a positive number or null."
+    }
+  ],
+  "request_id": "request_001",
+  "retryable": false
+}

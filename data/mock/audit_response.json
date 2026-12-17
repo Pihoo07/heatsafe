@@ -1,0 +1,193 @@
+{
+  "status": "success",
+  "audit_id": "audit_001",
+  "audit_status": "awaiting_verification",
+  "created_at": "2026-12-17T14:00:00Z",
+  "updated_at": "2026-12-17T14:00:00Z",
+  "object_key": "uploads/upload_001/living_room.jpg",
+  "image_access": {
+    "view_url": "https://example.invalid/mock-room-image",
+    "expires_in": 300
+  },
+  "overall_risk": "critical",
+  "summary": {
+    "total_hazards": 3,
+    "critical": 1,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "pending_verification": 1
+  },
+  "hazards": [
+    {
+      "hazard_id": "hazard_001",
+      "category": "electrical",
+      "title": "Extension board overload",
+      "description": "The estimated simultaneous electrical load exceeds the reported extension board rating.",
+      "severity": "critical",
+      "confidence": "high",
+      "source": "calculation",
+      "evidence": [
+        "Reported heater power: 2000 W",
+        "Reported kettle power: 1500 W",
+        "Reported extension board rating: 6 A",
+        "Estimated combined current: 15.22 A"
+      ],
+      "potential_consequences": [
+        "Overheating",
+        "Electrical fire"
+      ],
+      "recommendations": [
+        "Stop using the overloaded extension board.",
+        "Follow the heater manufacturer's connection requirements.",
+        "Have the electrical connection checked if its suitability is uncertain."
+      ],
+      "marker": null,
+      "verification_required": false,
+      "finding_status": "supported",
+      "rule_ids": [
+        "ELEC_001"
+      ]
+    },
+    {
+      "hazard_id": "hazard_002",
+      "category": "fire",
+      "title": "Combustible material near heater",
+      "description": "A curtain appears to be close to the heater.",
+      "severity": "high",
+      "confidence": "medium",
+      "source": "visual_ai",
+      "evidence": [
+        "Curtain visible near the heating device."
+      ],
+      "potential_consequences": [
+        "Ignition of combustible material",
+        "Fire"
+      ],
+      "recommendations": [
+        "Keep combustible materials away from the heater.",
+        "Follow the manufacturer's minimum clearance requirements."
+      ],
+      "marker": {
+        "type": "bounding_box",
+        "x": 0.62,
+        "y": 0.25,
+        "width": 0.18,
+        "height": 0.42
+      },
+      "verification_required": true,
+      "finding_status": "unverified",
+      "rule_ids": [
+        "FIRE_001"
+      ]
+    },
+    {
+      "hazard_id": "hazard_003",
+      "category": "general",
+      "title": "Potential trip hazard",
+      "description": "A power cable appears to cross a walking area.",
+      "severity": "medium",
+      "confidence": "medium",
+      "source": "visual_ai",
+      "evidence": [
+        "Cable visible across the floor."
+      ],
+      "potential_consequences": [
+        "Tripping",
+        "Accidental displacement of the heater"
+      ],
+      "recommendations": [
+        "Route the cable away from walking areas.",
+        "Do not cover the cable with rugs."
+      ],
+      "marker": {
+        "type": "bounding_box",
+        "x": 0.25,
+        "y": 0.75,
+        "width": 0.35,
+        "height": 0.12
+      },
+      "verification_required": false,
+      "finding_status": "unverified",
+      "rule_ids": [
+        "GEN_001"
+      ]
+    }
+  ],
+  "electrical_analysis": {
+    "status": "completed",
+    "supply_voltage": 230,
+    "total_known_power_watts": 3500,
+    "connections": [
+      {
+        "connection_id": "connection_001",
+        "connection_type": "extension_board",
+        "rated_current_amps": 6,
+        "rated_power_watts": 1380,
+        "connected_power_watts": 3500,
+        "estimated_current_amps": 15.22,
+        "utilization_percent": 253.62,
+        "load_status": "overloaded",
+        "severity": "critical",
+        "calculation_complete": true,
+        "connected_devices": [
+          {
+            "device_name": "Room Heater",
+            "power_watts": 2000,
+            "quantity": 1,
+            "total_power_watts": 2000
+          },
+          {
+            "device_name": "Electric Kettle",
+            "power_watts": 1500,
+            "quantity": 1,
+            "total_power_watts": 1500
+          }
+        ],
+        "related_hazard_ids": [
+          "hazard_001"
+        ],
+        "recommendations": [
+          "Stop using the overloaded extension board.",
+          "Follow the heater manufacturer's connection requirements."
+        ]
+      }
+    ],
+    "missing_information": [],
+    "assumptions": [
+      "Connected devices may operate simultaneously.",
+      "Current estimates assume predominantly resistive loads.",
+      "Electrical ratings are supplied by the user."
+    ]
+  },
+  "clarification_questions": [
+    {
+      "question_id": "question_001",
+      "hazard_id": "hazard_002",
+      "question": "Is the curtain within the minimum clearance specified by the heater manufacturer?",
+      "answer_type": "single_choice",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        },
+        {
+          "value": "unknown",
+          "label": "Not sure"
+        }
+      ],
+      "required": true
+    }
+  ],
+  "limitations": [
+    "Visual findings are approximate.",
+    "Electrical calculations depend on user-reported specifications.",
+    "Carbon monoxide concentration cannot be measured from an image.",
+    "The audit does not certify room safety."
+  ],
+  "reassessment_history": []
+}

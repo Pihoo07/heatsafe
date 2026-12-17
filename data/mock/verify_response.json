@@ -1,0 +1,63 @@
+{
+  "status": "success",
+  "audit_id": "audit_001",
+  "audit_status": "completed",
+  "verified_at": "2026-12-17T14:05:00Z",
+  "overall_risk": "critical",
+  "verification_summary": {
+    "questions_answered": 1,
+    "hazards_confirmed": 1,
+    "hazards_disputed": 0,
+    "hazards_remaining_uncertain": 0
+  },
+  "summary": {
+    "total_hazards": 3,
+    "critical": 1,
+    "high": 1,
+    "medium": 1,
+    "low": 0,
+    "pending_verification": 0
+  },
+  "updated_hazards": [
+    {
+      "hazard_id": "hazard_002",
+      "category": "fire",
+      "title": "Combustible material near heater",
+      "description": "The user reports that the curtain is within the manufacturer's minimum clearance.",
+      "severity": "high",
+      "confidence": "high",
+      "source": "combined",
+      "evidence": [
+        "Curtain visible near the heating device.",
+        "User reports insufficient heater clearance."
+      ],
+      "potential_consequences": [
+        "Ignition of combustible material",
+        "Fire"
+      ],
+      "recommendations": [
+        "Switch off the heater before making adjustments.",
+        "Move combustible materials away from the heater.",
+        "Follow the manufacturer's minimum clearance requirements."
+      ],
+      "marker": {
+        "type": "bounding_box",
+        "x": 0.62,
+        "y": 0.25,
+        "width": 0.18,
+        "height": 0.42
+      },
+      "verification_required": false,
+      "finding_status": "user_confirmed",
+      "rule_ids": [
+        "FIRE_001"
+      ]
+    }
+  ],
+  "remaining_questions": [],
+  "limitations": [
+    "Verification depends on user-reported information.",
+    "User confirmation is not professional verification.",
+    "The audit does not certify room safety."
+  ]
+}

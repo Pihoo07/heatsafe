@@ -1,0 +1,85 @@
+{
+  "status": "success",
+  "reassessment_id": "reassessment_001",
+  "original_audit_id": "audit_001",
+  "new_audit_id": "audit_002",
+  "audit_status": "awaiting_verification",
+  "created_at": "2026-12-17T14:20:00Z",
+  "comparison": {
+    "before": {
+      "audit_id": "audit_001",
+      "object_key": "uploads/upload_001/living_room.jpg",
+      "overall_risk": "critical",
+      "total_hazards": 3,
+      "critical": 1,
+      "high": 1,
+      "medium": 1,
+      "low": 0
+    },
+    "after": {
+      "audit_id": "audit_002",
+      "object_key": "uploads/upload_002/living_room_after.jpg",
+      "overall_risk": "high",
+      "total_hazards": 2,
+      "critical": 0,
+      "high": 1,
+      "medium": 1,
+      "low": 0
+    },
+    "changes": {
+      "addressed_hazards": 1,
+      "remaining_hazards": 1,
+      "new_hazards": 0,
+      "uncertain_hazards": 1,
+      "hazard_count_change": -1,
+      "risk_trend": "improved"
+    }
+  },
+  "hazard_comparison": [
+    {
+      "previous_hazard_id": "hazard_001",
+      "current_hazard_id": null,
+      "title": "Extension board overload",
+      "previous_severity": "critical",
+      "current_severity": null,
+      "comparison_status": "addressed",
+      "evidence": [
+        "The extension board is no longer reported as being used.",
+        "Updated estimated current: 8.70 A.",
+        "Updated reported connection rating: 16 A."
+      ],
+      "message": "The previously reported overload is no longer indicated by the updated electrical information. Electrical safety is not independently verified."
+    },
+    {
+      "previous_hazard_id": "hazard_002",
+      "current_hazard_id": "hazard_004",
+      "title": "Combustible material near heater",
+      "previous_severity": "high",
+      "current_severity": "high",
+      "comparison_status": "uncertain",
+      "evidence": [
+        "The curtain appears farther from the heater.",
+        "Exact manufacturer clearance cannot be established from the image."
+      ],
+      "message": "Additional verification is required."
+    },
+    {
+      "previous_hazard_id": "hazard_003",
+      "current_hazard_id": "hazard_005",
+      "title": "Potential trip hazard",
+      "previous_severity": "medium",
+      "current_severity": "medium",
+      "comparison_status": "remaining",
+      "evidence": [
+        "A power cable still appears to cross a walking area."
+      ],
+      "message": "The potential trip hazard remains visible."
+    }
+  ],
+  "limitations": [
+    "Comparisons depend on image quality and user-reported information.",
+    "An addressed finding is not a professional safety certification.",
+    "Hazards outside the visible image may remain undetected.",
+    "Electrical calculations cannot establish wiring or socket safety."
+  ]
+}
