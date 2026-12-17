@@ -1,0 +1,35 @@
+# Frontend
+node_modules/
+dist/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Credentials and environment variables
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+*.key
+credentials
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Editor and OS
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Private test images
+tests/sample_images/*
+!tests/sample_images/.gitkeep
+
+# Test outputs
+test-output/
