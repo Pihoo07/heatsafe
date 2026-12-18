@@ -19,23 +19,9 @@ import AnalyzingPage from './pages/AnalyzingPage'
 import ResultsPage from './pages/ResultsPage'
 import VerificationPage from './pages/VerificationPage'
 import CorrectiveActionsPage from './pages/CorrectiveActionsPage'
+import ReassessmentPage from './pages/ReassessmentPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
-
-const auditRoutes = [
-  {
-    path: 'audit/reassess',
-    title: 'Safety Reassessment',
-    description:
-      'Reassess potential hazards after corrective actions.',
-  },
-  {
-    path: 'audit/comparison',
-    title: 'Before and After Comparison',
-    description:
-      'Compare initial and reassessed safety findings.',
-  },
-]
 
 function App() {
   return (
@@ -85,18 +71,20 @@ function App() {
                 element={<CorrectiveActionsPage />}
               />
 
-              {auditRoutes.map((route) => (
-                <Route
-                  key={route.path}
-                  path={route.path}
-                  element={
-                    <PlaceholderPage
-                      title={route.title}
-                      description={route.description}
-                    />
-                  }
-                />
-              ))}
+              <Route
+                path="audit/reassess"
+                element={<ReassessmentPage />}
+              />
+
+              <Route
+                path="audit/comparison"
+                element={
+                  <PlaceholderPage
+                    title="Before and After Comparison"
+                    description="Compare initial and reassessed safety findings."
+                  />
+                }
+              />
 
             </Route>
           </Route>
