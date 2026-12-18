@@ -14,16 +14,11 @@ import AuditRouteGuard from './components/audit/AuditRouteGuard'
 import HomePage from './pages/HomePage'
 import AboutPage from './pages/AboutPage'
 import UploadPage from './pages/UploadPage'
+import QuestionnairePage from './pages/QuestionnairePage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const auditRoutes = [
-  {
-    path: 'audit/details',
-    title: 'Safety Questionnaire',
-    description:
-      'Provide information about heating devices, electrical connections and ventilation.',
-  },
   {
     path: 'audit/analyzing',
     title: 'Analyzing Your Room',
@@ -69,6 +64,7 @@ function App() {
 
       <Routes>
         <Route element={<AppLayout />}>
+
           {/* Public pages */}
           <Route index element={<HomePage />} />
 
@@ -77,14 +73,18 @@ function App() {
             element={<AboutPage />}
           />
 
-          {/* Protected audit workflow */}
+          {/* Audit workflow */}
           <Route element={<AuditLayout />}>
             <Route element={<AuditRouteGuard />}>
 
-              {/* Step 1: Functional image upload */}
               <Route
                 path="audit"
                 element={<UploadPage />}
+              />
+
+              <Route
+                path="audit/details"
+                element={<QuestionnairePage />}
               />
 
               {/* Remaining audit pages */}
@@ -104,11 +104,12 @@ function App() {
             </Route>
           </Route>
 
-          {/* Page not found */}
+          {/* Not found */}
           <Route
             path="*"
             element={<NotFoundPage />}
           />
+
         </Route>
       </Routes>
     </BrowserRouter>
