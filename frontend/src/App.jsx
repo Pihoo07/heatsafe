@@ -15,22 +15,12 @@ import HomePage from './pages/HomePage'
 import AboutPage from './pages/AboutPage'
 import UploadPage from './pages/UploadPage'
 import QuestionnairePage from './pages/QuestionnairePage'
+import AnalyzingPage from './pages/AnalyzingPage'
+import ResultsPage from './pages/ResultsPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const auditRoutes = [
-  {
-    path: 'audit/analyzing',
-    title: 'Analyzing Your Room',
-    description:
-      'Processing room information and potential safety hazards.',
-  },
-  {
-    path: 'audit/results',
-    title: 'Safety Audit Results',
-    description:
-      'Review identified potential hazards and electrical analysis.',
-  },
   {
     path: 'audit/verify',
     title: 'Verify Detected Hazards',
@@ -65,7 +55,6 @@ function App() {
       <Routes>
         <Route element={<AppLayout />}>
 
-          {/* Public pages */}
           <Route index element={<HomePage />} />
 
           <Route
@@ -73,7 +62,6 @@ function App() {
             element={<AboutPage />}
           />
 
-          {/* Audit workflow */}
           <Route element={<AuditLayout />}>
             <Route element={<AuditRouteGuard />}>
 
@@ -87,7 +75,16 @@ function App() {
                 element={<QuestionnairePage />}
               />
 
-              {/* Remaining audit pages */}
+              <Route
+                path="audit/analyzing"
+                element={<AnalyzingPage />}
+              />
+
+              <Route
+                path="audit/results"
+                element={<ResultsPage />}
+              />
+
               {auditRoutes.map((route) => (
                 <Route
                   key={route.path}
@@ -104,7 +101,6 @@ function App() {
             </Route>
           </Route>
 
-          {/* Not found */}
           <Route
             path="*"
             element={<NotFoundPage />}
