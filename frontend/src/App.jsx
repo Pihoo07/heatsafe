@@ -7,6 +7,8 @@ import {
 
 import AppLayout from './components/layout/AppLayout'
 import ScrollToTop from './components/layout/ScrollToTop'
+import AuditLayout from './components/audit/AuditLayout'
+import AuditRouteGuard from './components/audit/AuditRouteGuard'
 
 import HomePage from './pages/HomePage'
 import AboutPage from './pages/AboutPage'
@@ -81,18 +83,28 @@ function App() {
             element={<AboutPage />}
           />
 
-          {auditRoutes.map((route) => (
-            <Route
-              key={route.path}
-              path={route.path}
-              element={
-                <PlaceholderPage
-                  title={route.title}
-                  description={route.description}
+          {/* Shared audit workspace */}
+          <Route element={<AuditLayout />}>
+
+            {/* Audit workflow protection */}
+            <Route element={<AuditRouteGuard />}>
+
+              {auditRoutes.map((route) => (
+                <Route
+                  key={route.path}
+                  path={route.path}
+                  element={
+                    <PlaceholderPage
+                      title={route.title}
+                      description={route.description}
+                    />
+                  }
                 />
-              }
-            />
-          ))}
+              ))}
+
+            </Route>
+
+          </Route>
 
           <Route
             path="*"
