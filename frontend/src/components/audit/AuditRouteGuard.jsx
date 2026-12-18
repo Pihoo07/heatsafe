@@ -11,24 +11,31 @@ import {
   getAuditStepByPath,
 } from '../../constants/auditSteps.js'
 
+import {
+  validateQuestionnaire,
+} from '../../utils/questionnaireValidation.js'
+
 export default function AuditRouteGuard() {
-  const { pathname } = useLocation()
+  const location = useLocation()
+
   const { auditState } = useAudit()
 
-  const activeStep = getAuditStepByPath(pathname)
+  const activeStep = getAuditStepByPath(
+    location.pathname
+  )
+
   const stepId = activeStep?.id
 
-  
   const hasUploadedImage = Boolean(
     auditState.imageFile &&
     auditState.uploadId &&
     auditState.objectKey
   )
 
-  const hasQuestionnaire = Boolean(
-    auditState.questionnaire
-      ?.heating_devices?.length > 0
-  )
+  const hasQuestionnaire =
+    validateQuestionnaire(
+      auditState.questionnaire
+    ).valid
 
   const hasAudit = Boolean(
     auditState.auditId &&
@@ -87,7 +94,7 @@ export default function AuditRouteGuard() {
         to={redirectPath}
         replace
         state={{
-          redirectedFrom: pathname,
+          redirectedFrom: location.pathname,
           reason: 'AUDIT_PREREQUISITES_REQUIRED',
         }}
       />
