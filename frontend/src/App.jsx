@@ -18,16 +18,11 @@ import QuestionnairePage from './pages/QuestionnairePage'
 import AnalyzingPage from './pages/AnalyzingPage'
 import ResultsPage from './pages/ResultsPage'
 import VerificationPage from './pages/VerificationPage'
+import CorrectiveActionsPage from './pages/CorrectiveActionsPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const auditRoutes = [
-  {
-    path: 'audit/actions',
-    title: 'Corrective Actions',
-    description:
-      'Review recommended actions to reduce identified risks.',
-  },
   {
     path: 'audit/reassess',
     title: 'Safety Reassessment',
@@ -83,6 +78,11 @@ function App() {
               <Route
                 path="audit/verify"
                 element={<VerificationPage />}
+              />
+
+              <Route
+                path="audit/actions"
+                element={<CorrectiveActionsPage />}
               />
 
               {auditRoutes.map((route) => (
