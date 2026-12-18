@@ -20,7 +20,7 @@ import ResultsPage from './pages/ResultsPage'
 import VerificationPage from './pages/VerificationPage'
 import CorrectiveActionsPage from './pages/CorrectiveActionsPage'
 import ReassessmentPage from './pages/ReassessmentPage'
-import PlaceholderPage from './pages/PlaceholderPage'
+import ComparisonPage from './pages/ComparisonPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 function App() {
@@ -31,7 +31,10 @@ function App() {
       <Routes>
         <Route element={<AppLayout />}>
 
-          <Route index element={<HomePage />} />
+          <Route
+            index
+            element={<HomePage />}
+          />
 
           <Route
             path="about"
@@ -78,12 +81,7 @@ function App() {
 
               <Route
                 path="audit/comparison"
-                element={
-                  <PlaceholderPage
-                    title="Before and After Comparison"
-                    description="Compare initial and reassessed safety findings."
-                  />
-                }
+                element={<ComparisonPage />}
               />
 
             </Route>
