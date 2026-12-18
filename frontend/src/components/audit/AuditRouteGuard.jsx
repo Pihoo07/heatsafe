@@ -13,24 +13,21 @@ import {
 
 export default function AuditRouteGuard() {
   const { pathname } = useLocation()
-
   const { auditState } = useAudit()
 
   const activeStep = getAuditStepByPath(pathname)
-
   const stepId = activeStep?.id
 
-  const hasImage = Boolean(
-    auditState.imageFile
-  )
-
+  
   const hasUploadedImage = Boolean(
+    auditState.imageFile &&
+    auditState.uploadId &&
     auditState.objectKey
   )
 
   const hasQuestionnaire = Boolean(
-    auditState.questionnaire?.heating_devices
-      ?.length > 0
+    auditState.questionnaire
+      ?.heating_devices?.length > 0
   )
 
   const hasAudit = Boolean(
@@ -50,18 +47,15 @@ export default function AuditRouteGuard() {
       break
 
     case 'details':
-      if (!hasImage) {
+      if (!hasUploadedImage) {
         redirectPath = '/audit'
       }
       break
 
     case 'analyzing':
-      if (!hasImage) {
+      if (!hasUploadedImage) {
         redirectPath = '/audit'
-      } else if (
-        !hasUploadedImage ||
-        !hasQuestionnaire
-      ) {
+      } else if (!hasQuestionnaire) {
         redirectPath = '/audit/details'
       }
       break
@@ -72,7 +66,7 @@ export default function AuditRouteGuard() {
     case 'reassess':
     case 'comparison':
       if (!hasAudit) {
-        redirectPath = hasImage
+        redirectPath = hasUploadedImage
           ? '/audit/details'
           : '/audit'
       } else if (

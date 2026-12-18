@@ -151,3 +151,66 @@ export function createUploadMetadata(file) {
     file_size: file.size,
   }
 }
+
+/**
+ * Checks whether the browser can decode
+ * the selected image successfully.
+ */
+export async function validateImageReadability(file) {
+  const validation = validateImageFile(file)
+
+  if (!validation.valid) {
+    return validation
+  }
+
+  let objectUrl = null
+
+  try {
+    objectUrl = URL.createObjectURL(file)
+
+    const image = new Image()
+
+    image.src = objectUrl
+
+    await image.decode()
+
+    const width = image.naturalWidth
+    const height = image.naturalHeight
+
+    if (width <= 0 || height <= 0) {
+      return {
+        valid: false,
+        code: 'INVALID_IMAGE_DIMENSIONS',
+        message:
+          'The selected image has invalid dimensions.',
+      }
+    }
+
+    return {
+      valid: true,
+      code: null,
+      message: null,
+      width,
+      height,
+    }
+  } catch {
+    return {
+      valid: false,
+      code: 'UNREADABLE_IMAGE',
+      message:
+        'This image could not be opened. Please select a valid, undamaged image.',
+    }
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }
+}
+
+/**
+ * Performs complete client-side image
+ * validation before accepting a file.
+ */
+export async function validateRoomImage(file) {
+  return validateImageReadability(file)
+}

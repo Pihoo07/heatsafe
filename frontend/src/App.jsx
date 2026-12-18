@@ -7,21 +7,17 @@ import {
 
 import AppLayout from './components/layout/AppLayout'
 import ScrollToTop from './components/layout/ScrollToTop'
+
 import AuditLayout from './components/audit/AuditLayout'
 import AuditRouteGuard from './components/audit/AuditRouteGuard'
 
 import HomePage from './pages/HomePage'
 import AboutPage from './pages/AboutPage'
+import UploadPage from './pages/UploadPage'
 import PlaceholderPage from './pages/PlaceholderPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 const auditRoutes = [
-  {
-    path: 'audit',
-    title: 'Upload Room Image',
-    description:
-      'Upload a photograph of your room for safety assessment.',
-  },
   {
     path: 'audit/details',
     title: 'Safety Questionnaire',
@@ -69,13 +65,11 @@ const auditRoutes = [
 function App() {
   return (
     <BrowserRouter>
-
       <ScrollToTop />
 
       <Routes>
-
         <Route element={<AppLayout />}>
-
+          {/* Public pages */}
           <Route index element={<HomePage />} />
 
           <Route
@@ -83,12 +77,17 @@ function App() {
             element={<AboutPage />}
           />
 
-          {/* Shared audit workspace */}
+          {/* Protected audit workflow */}
           <Route element={<AuditLayout />}>
-
-            {/* Audit workflow protection */}
             <Route element={<AuditRouteGuard />}>
 
+              {/* Step 1: Functional image upload */}
+              <Route
+                path="audit"
+                element={<UploadPage />}
+              />
+
+              {/* Remaining audit pages */}
               {auditRoutes.map((route) => (
                 <Route
                   key={route.path}
@@ -103,18 +102,15 @@ function App() {
               ))}
 
             </Route>
-
           </Route>
 
+          {/* Page not found */}
           <Route
             path="*"
             element={<NotFoundPage />}
           />
-
         </Route>
-
       </Routes>
-
     </BrowserRouter>
   )
 }
