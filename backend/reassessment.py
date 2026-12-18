@@ -213,3 +213,408 @@ def run_reassessment(
         "hazards": effective_hazards,
         "summary": generate_hazard_summary(effective_hazards),
     }
+
+def evaluate_resolution_evidence(original_audit, new_assessment):
+    """Identify supported resolution of previous electrical overloads."""
+
+    verified_resolutions = {}
+
+    original_connections = original_audit.get(
+        "electrical_analysis", {}
+    ).get("connections", [])
+
+    new_electrical = new_assessment.get(
+        "electrical_analysis", {}
+    )
+
+    if new_electrical.get("status") != "completed":
+        return verified_resolutions
+
+    new_connections = {
+        connection["connection_id"]: connection
+        for connection in new_electrical.get("connections", [])
+    }
+
+    for hazard in original_audit.get("hazards", []):
+        if hazard.get("finding_status") == "resolved":
+            continue
+
+        if "ELEC_001" not in hazard.get("rule_ids", []):
+            continue
+
+        hazard_id = hazard["hazard_id"]
+
+        matching_connections = [
+            connection
+            for connection in original_connections
+            if hazard_id in connection.get(
+                "related_hazard_ids", []
+            )
+        ]
+
+        if len(matching_connections) != 1:
+            continue
+
+        previous = matching_connections[0]
+
+        current = new_connections.get(
+            previous["connection_id"]
+        )
+
+        if current is None:
+            continue
+
+        if current["connection_type"] != previous["connection_type"]:
+            continue
+
+        if current.get("calculation_complete") is not True:
+            continue
+
+        if current.get("load_status") != "within_rating":
+            continue
+
+        if current.get("estimated_current_amps") is None:
+            continue
+
+        if current.get("rated_current_amps") is None:
+            continue
+
+        verified_resolutions[hazard_id] = (
+            "Updated reported electrical specifications "
+            f"for connection {current['connection_id']} "
+            "no longer indicate an overload. "
+            f"Estimated current: "
+            f"{current['estimated_current_amps']} A. "
+            f"Reported rating: "
+            f"{current['rated_current_amps']} A. "
+            "Electrical safety is not independently verified."
+        )
+
+    return verified_resolutions
+
+def build_audit_snapshot(audit):
+    """Build a compact audit summary for comparison."""
+
+    summary = audit["summary"]
+
+    return {
+        "audit_id": audit["audit_id"],
+        "object_key": audit["object_key"],
+        "overall_risk": audit["overall_risk"],
+        "total_hazards": summary["total_hazards"],
+        "critical": summary["critical"],
+        "high": summary["high"],
+        "medium": summary["medium"],
+        "low": summary["low"],
+    }
+
+
+def calculate_risk_trend(before, after, comparable=True):
+    """Compare overall risk without using arbitrary scores."""
+
+    risk_order = {
+        "no_hazards_detected": 0,
+        "low": 1,
+        "medium": 2,
+        "high": 3,
+        "critical": 4,
+    }
+
+    if not comparable:
+        return "undetermined"
+
+    if before not in risk_order or after not in risk_order:
+        return "undetermined"
+
+    if risk_order[after] < risk_order[before]:
+        return "improved"
+
+    if risk_order[after] > risk_order[before]:
+        return "worsened"
+
+    return "unchanged"
+
+def build_reassessment_response(
+    original_audit,
+    new_audit,
+    reassessment,
+):
+    """Convert internal comparisons into the public API format."""
+
+    previous_hazards = {
+        hazard["hazard_id"]: hazard
+        for hazard in original_audit["hazards"]
+    }
+
+    current_hazards = {
+        hazard["hazard_id"]: hazard
+        for hazard in new_audit["hazards"]
+    }
+
+    status_map = {
+        "resolved": "addressed",
+        "persistent": "remaining",
+        "uncertain": "uncertain",
+        "new": "new",
+    }
+
+    hazard_comparison = []
+
+    for item in reassessment["comparisons"]:
+        previous_id = item["original_hazard_id"]
+        current_ids = item["new_hazard_ids"]
+
+        previous = previous_hazards.get(previous_id)
+
+        current = None
+
+        if len(current_ids) == 1:
+            current = current_hazards.get(current_ids[0])
+
+        status = status_map[item["status"]]
+
+        if len(current_ids) > 1:
+            status = "uncertain"
+
+        if (
+            status == "remaining"
+            and current
+            and current.get("verification_required")
+        ):
+            status = "uncertain"
+
+        evidence = []
+
+        if current:
+            evidence.extend(current.get("evidence", []))
+
+        if item.get("resolution_evidence"):
+            evidence.append(item["resolution_evidence"])
+
+        if not evidence:
+            evidence.append(item["reason"])
+
+        reference = previous or current
+
+        hazard_comparison.append({
+            "previous_hazard_id": previous_id,
+            "current_hazard_id": (
+                current["hazard_id"] if current else None
+            ),
+            "title": reference["title"],
+            "previous_severity": (
+                previous["severity"] if previous else None
+            ),
+            "current_severity": (
+                current["severity"] if current else None
+            ),
+            "comparison_status": status,
+            "evidence": evidence,
+            "message": (
+                "Additional verification is required."
+                if status == "uncertain"
+                else item["reason"]
+            ),
+        })
+
+    before = build_audit_snapshot(original_audit)
+    after = build_audit_snapshot(new_audit)
+
+    counts = {
+        status: sum(
+            item["comparison_status"] == status
+            for item in hazard_comparison
+        )
+        for status in status_map.values()
+    }
+
+    comparable = (
+        original_audit.get("assessment_complete", False)
+        and new_audit.get("assessment_complete", False)
+        and counts["uncertain"] == 0
+    )
+
+    return {
+        "status": "success",
+        "reassessment_id": reassessment["reassessment_id"],
+        "original_audit_id": original_audit["audit_id"],
+        "new_audit_id": new_audit["audit_id"],
+        "audit_status": new_audit["audit_status"],
+        "created_at": reassessment["created_at"],
+
+        "comparison": {
+            "before": before,
+            "after": after,
+            "changes": {
+                "addressed_hazards": counts["addressed"],
+                "remaining_hazards": counts["remaining"],
+                "new_hazards": counts["new"],
+                "uncertain_hazards": counts["uncertain"],
+                "hazard_count_change": (
+                    after["total_hazards"]
+                    - before["total_hazards"]
+                ),
+                "risk_trend": calculate_risk_trend(
+                    before["overall_risk"],
+                    after["overall_risk"],
+                    comparable,
+                ),
+            },
+        },
+
+        "hazard_comparison": hazard_comparison,
+
+        "limitations": [
+            "Comparisons depend on image quality and "
+            "user-reported information.",
+
+            "An addressed finding is not a professional "
+            "safety certification.",
+
+            "Hazards outside the visible image may "
+            "remain undetected.",
+
+            "Electrical calculations cannot establish "
+            "wiring or socket safety.",
+        ],
+    }
+
+def prepare_updated_assessment(
+    original_audit,
+    new_assessment,
+    reassessment,
+):
+    """Preserve unresolved hazards in the updated assessment."""
+
+    from backend.rule_engine import (
+        generate_clarification_questions,
+    )
+
+    previous_hazards = {
+        hazard["hazard_id"]: hazard
+        for hazard in original_audit["hazards"]
+    }
+
+    hazards = [
+        dict(hazard)
+        for hazard in new_assessment["hazards"]
+    ]
+
+    candidate_counts = {}
+
+    for item in reassessment["comparisons"]:
+        if item["original_hazard_id"] is not None:
+            for current_id in item["new_hazard_ids"]:
+                candidate_counts[current_id] = (
+                    candidate_counts.get(current_id, 0) + 1
+                )
+
+    for item in reassessment["comparisons"]:
+        previous_id = item["original_hazard_id"]
+
+        if previous_id is None:
+            continue
+
+        previous = previous_hazards[previous_id]
+        current_ids = item["new_hazard_ids"]
+
+        ambiguous = (
+            len(current_ids) > 1
+            or any(
+                candidate_counts.get(current_id, 0) > 1
+                for current_id in current_ids
+            )
+        )
+
+        if ambiguous:
+            item["status"] = "uncertain"
+
+        matched = [
+            hazard for hazard in hazards
+            if hazard["hazard_id"] in current_ids
+        ]
+
+        previous_severity = SEVERITY_ORDER.get(
+            previous["severity"], 0
+        )
+
+        lower_severity = (
+            bool(matched)
+            and all(
+                SEVERITY_ORDER.get(h["severity"], 0)
+                < previous_severity
+                for h in matched
+            )
+        )
+
+        if lower_severity and item["status"] != "resolved":
+            item["status"] = "uncertain"
+
+        if item["status"] != "uncertain":
+            continue
+
+        retained = dict(previous)
+
+        retained["hazard_id"] = f"hazard_{uuid4().hex}"
+        retained["marker"] = None
+        retained["finding_status"] = "unverified"
+        retained["confidence"] = "low"
+        retained["verification_required"] = True
+
+        retained["evidence"] = [
+            "Finding retained from the previous audit.",
+            "Available reassessment evidence does not "
+            "establish that the condition was addressed.",
+            *previous.get("evidence", []),
+        ]
+
+        hazards.append(retained)
+
+    hazards.sort(
+        key=lambda hazard: SEVERITY_ORDER.get(
+            hazard["severity"], 0
+        ),
+        reverse=True,
+    )
+
+    updated = dict(new_assessment)
+
+    updated["hazards"] = hazards
+
+    updated["summary"] = generate_hazard_summary(
+        hazards
+    )
+
+    updated["overall_risk"] = calculate_overall_risk(
+        hazards,
+        new_assessment.get("assessment_complete", False),
+    )
+
+    updated["clarification_questions"] = (
+        generate_clarification_questions(hazards)
+    )
+
+    updated["audit_status"] = (
+        "awaiting_verification"
+        if any(
+            hazard.get("verification_required")
+            for hazard in hazards
+        )
+        else "completed"
+    )
+
+    updated["limitations"] = list(
+        new_assessment.get("limitations", [])
+    )
+
+    if any(
+        item["status"] == "uncertain"
+        for item in reassessment["comparisons"]
+    ):
+        updated["limitations"].append(
+            "Some previous hazards remain unresolved. "
+            "Their absence from the new photograph "
+            "does not establish resolution."
+        )
+
+    return updated

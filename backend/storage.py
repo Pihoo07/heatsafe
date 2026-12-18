@@ -3,12 +3,14 @@
 import os
 import re
 import json
+import hashlib
 
 from decimal import Decimal
 from uuid import uuid4
 from datetime import datetime, timezone
 
 import boto3
+from boto3.dynamodb.types import TypeSerializer
 from botocore.exceptions import BotoCoreError, ClientError
 
 
@@ -22,6 +24,7 @@ DYNAMODB_TABLE_NAME = os.getenv("DYNAMODB_TABLE_NAME")
 
 UPLOAD_URL_EXPIRY = 300
 MAX_FILE_SIZE = 5 * 1024 * 1024
+MAX_AUDIT_RECORD_SIZE = 350 * 1024
 
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg",
@@ -119,14 +122,23 @@ def generate_presigned_upload_url(
     file_size,
     bucket_name=None,
     client=None,
+    *,
+    user_id,
 ):
     """Generate a temporary presigned S3 upload URL."""
 
-    upload = generate_upload_key(
-        file_name,
-        content_type,
-        file_size,
-    )
+    if user_id is not None:
+        upload = generate_owned_upload_key(
+            user_id,
+            file_name,
+            content_type,
+        )
+    else:
+        upload = generate_owned_upload_key(
+            user_id,
+            file_name,
+            content_type,
+        )
 
     bucket = bucket_name or S3_BUCKET_NAME
 
@@ -207,6 +219,16 @@ def retrieve_uploaded_image(
         try:
             file_size = response.get("ContentLength", 0)
             content_type = response.get("ContentType")
+            version_id = response.get("VersionId")
+
+            if (
+                not isinstance(version_id, str)
+                or not version_id.strip()
+                or version_id == "null"
+            ):
+                raise StorageError(
+                    "Uploaded image version is unavailable."
+                )
 
             if not 0 < file_size <= MAX_FILE_SIZE:
                 raise StorageError("Invalid uploaded file size.")
@@ -230,6 +252,7 @@ def retrieve_uploaded_image(
             "content_type": content_type,
             "file_size": file_size,
             "bytes": image_bytes,
+            "version_id": version_id,
         }
 
     except (BotoCoreError, ClientError, OSError) as exc:
@@ -321,6 +344,8 @@ def save_audit(audit, table=None):
 
     record["version"] = 1
 
+    validate_record_size(record)
+
     try:
         if table is None:
             table = get_audit_table()
@@ -396,6 +421,8 @@ def update_audit(audit, expected_version, table=None):
         timezone.utc
     ).isoformat()
 
+    validate_record_size(record)
+
     try:
         if table is None:
             table = get_audit_table()
@@ -433,23 +460,186 @@ def update_audit(audit, expected_version, table=None):
 
     return from_dynamodb(record)
 
-def save_reassessment(audit_id, reassessment, table=None):
-    """Append a reassessment to an existing audit."""
 
-    if not isinstance(reassessment, dict):
+
+def generate_presigned_view_url(
+    object_key,
+    bucket_name=None,
+    client=None,
+    *,
+    version_id,
+):
+    """Generate a viewing URL for a specific image version."""
+
+    validate_object_key(object_key)
+
+    if (
+        not isinstance(version_id, str)
+        or not version_id.strip()
+        or version_id == "null"
+    ):
+        raise StorageError("Invalid image version ID.")
+
+    bucket = bucket_name or S3_BUCKET_NAME
+
+    if not bucket:
+        raise StorageError("S3 bucket is not configured.")
+
+    try:
+        if client is None:
+            client = get_s3_client()
+
+        view_url = client.generate_presigned_url(
+            ClientMethod="get_object",
+            Params={
+                "Bucket": bucket,
+                "Key": object_key,
+                "VersionId": version_id,
+            },
+            ExpiresIn=UPLOAD_URL_EXPIRY,
+            HttpMethod="GET",
+        )
+
+    except (BotoCoreError, ClientError) as exc:
+        raise StorageError(
+            "Failed to generate image viewing URL."
+        ) from exc
+
+    return {
+        "view_url": view_url,
+        "expires_in": UPLOAD_URL_EXPIRY,
+    }
+
+def get_owner_upload_prefix(user_id):
+    """Generate a deterministic upload prefix for a user."""
+
+    if (
+        not isinstance(user_id, str)
+        or not user_id.strip()
+        or len(user_id) > 128
+    ):
+        raise StorageError("Invalid user identity.")
+
+    owner_hash = hashlib.sha256(
+        user_id.encode("utf-8")
+    ).hexdigest()
+
+    return f"uploads/user_{owner_hash}/"
+
+
+def generate_owned_upload_key(
+    user_id,
+    file_name,
+    content_type,
+):
+    """Generate a user-scoped image upload key."""
+
+    prefix = get_owner_upload_prefix(user_id)
+
+    upload_id = f"upload_{uuid4().hex}"
+
+    safe_name = sanitize_file_name(
+        file_name,
+        content_type,
+    )
+
+    return {
+        "upload_id": upload_id,
+        "object_key": (
+            f"{prefix}{upload_id}/{safe_name}"
+        ),
+    }
+
+
+def validate_upload_owner(object_key, user_id):
+    """Verify that an upload belongs to the authenticated user."""
+
+    from backend.auth import AuthorizationError
+
+    prefix = get_owner_upload_prefix(user_id)
+
+    if (
+        not isinstance(object_key, str)
+        or not object_key.startswith(prefix)
+    ):
+        raise AuthorizationError(
+            "Access to this image is denied."
+        )
+
+def validate_object_key(object_key):
+    """Validate legacy and user-scoped upload key structures."""
+
+    if not isinstance(object_key, str):
+        raise StorageError("Invalid object key.")
+
+    pattern = (
+        r"uploads/"
+        r"(?:user_[a-f0-9]{64}/)?"
+        r"upload_[a-f0-9]{32}/"
+        r"[a-zA-Z0-9_-]{1,80}\.(jpg|png|webp)"
+    )
+
+    if not re.fullmatch(pattern, object_key):
+        raise StorageError("Invalid object key.")
+
+def save_reassessment_atomic(
+    original_audit,
+    new_audit,
+    reassessment,
+    table=None,
+):
+    """Atomically save a new audit and update its original audit."""
+
+    if not all(
+        isinstance(item, dict)
+        for item in (
+            original_audit,
+            new_audit,
+            reassessment,
+        )
+    ):
         raise StorageError("Invalid reassessment data.")
 
+    original_id = original_audit.get("audit_id")
+    new_id = new_audit.get("audit_id")
     reassessment_id = reassessment.get("reassessment_id")
+    expected_version = original_audit.get("version")
+    owner_id = original_audit.get("owner_id")
 
-    if not isinstance(reassessment_id, str) or not reassessment_id:
-        raise StorageError("Invalid reassessment ID.")
+    if not all(
+        isinstance(value, str) and value.strip()
+        for value in (
+            original_id,
+            new_id,
+            reassessment_id,
+            owner_id,
+        )
+    ):
+        raise StorageError("Invalid reassessment identifiers.")
 
-    if reassessment.get("original_audit_id") != audit_id:
+    if original_id == new_id:
+        raise StorageError("Audit IDs must be different.")
+
+    if (
+        type(expected_version) is not int
+        or expected_version < 1
+    ):
+        raise StorageError("Invalid original audit version.")
+
+    if (
+        reassessment.get("original_audit_id") != original_id
+        or reassessment.get("new_audit_id") != new_id
+        or new_audit.get("original_audit_id") != original_id
+        or new_audit.get("reassessment_id") != reassessment_id
+    ):
         raise StorageError("Reassessment audit ID mismatch.")
 
-    audit = get_audit(audit_id, table=table)
+    if new_audit.get("owner_id") != owner_id:
+        raise StorageError("Reassessment ownership mismatch.")
 
-    history = list(audit.get("reassessment_history", []))
+    history = list(
+        original_audit.get("reassessment_history", [])
+    )
 
     if any(
         item["reassessment_id"] == reassessment_id
@@ -457,13 +647,174 @@ def save_reassessment(audit_id, reassessment, table=None):
     ):
         raise StorageError("Reassessment already exists.")
 
-    history.append(reassessment)
+    now = datetime.now(timezone.utc).isoformat()
 
-    audit["reassessment_history"] = history
-    audit["latest_reassessment_id"] = reassessment_id
+    # Store compact history metadata instead of duplicating
+    # the entire reassessment response.
+    history_entry = {
+        "reassessment_id": reassessment_id,
+        "new_audit_id": new_id,
+        "created_at": reassessment.get("created_at", now),
+        "comparison": {
+            "changes": {
+                "risk_trend": reassessment[
+                    "comparison"
+                ]["changes"]["risk_trend"],
+            },
+        },
+    }
 
-    return update_audit(
-        audit,
-        expected_version=audit["version"],
-        table=table,
-    )
+    history.append(history_entry)
+
+    # Keep the latest 50 history entries.
+    history = history[-50:]
+
+    new_record = {
+        **new_audit,
+        "created_at": new_audit.get("created_at", now),
+        "updated_at": now,
+        "version": 1,
+        "reassessment_result": reassessment,
+    }
+
+    projected_original = {
+        **original_audit,
+        "reassessment_history": history,
+        "latest_reassessment_id": reassessment_id,
+        "updated_at": now,
+        "version": expected_version + 1,
+    }
+
+    validate_record_size(new_record)
+    validate_record_size(projected_original)
+
+    if table is None:
+        table = get_audit_table()
+
+    serializer = TypeSerializer()
+
+    def serialize(value):
+        return serializer.serialize(to_dynamodb(value))
+
+    serialized_record = {
+        key: serialize(value)
+        for key, value in new_record.items()
+    }
+
+    try:
+        boto3.client(
+            "dynamodb",
+            region_name=AWS_REGION,
+        ).transact_write_items(
+            TransactItems=[
+                {
+                    "Put": {
+                        "TableName": table.name,
+                        "Item": serialized_record,
+                        "ConditionExpression": (
+                            "attribute_not_exists(audit_id)"
+                        ),
+                    },
+                },
+                {
+                    "Update": {
+                        "TableName": table.name,
+                        "Key": {
+                            "audit_id": serialize(original_id),
+                        },
+                        "UpdateExpression": (
+                            "SET reassessment_history = :history, "
+                            "latest_reassessment_id = :latest, "
+                            "updated_at = :updated, "
+                            "#v = :next_version"
+                        ),
+                        "ConditionExpression": (
+                            "attribute_exists(audit_id) "
+                            "AND #v = :expected "
+                            "AND owner_id = :owner"
+                        ),
+                        "ExpressionAttributeNames": {
+                            "#v": "version",
+                        },
+                        "ExpressionAttributeValues": {
+                            ":history": serialize(history),
+                            ":latest": serialize(reassessment_id),
+                            ":updated": serialize(now),
+                            ":next_version": serialize(
+                                expected_version + 1
+                            ),
+                            ":expected": serialize(
+                                expected_version
+                            ),
+                            ":owner": serialize(owner_id),
+                        },
+                    },
+                },
+            ],
+        )
+
+    except ClientError as exc:
+        error_code = exc.response.get(
+            "Error", {}
+        ).get("Code")
+
+        reasons = exc.response.get(
+            "CancellationReasons", []
+        )
+
+        if (
+            error_code == "TransactionConflictException"
+            or (
+                error_code == "TransactionCanceledException"
+                and any(
+                    reason.get("Code") in {
+                        "ConditionalCheckFailed",
+                        "TransactionConflict",
+                    }
+                    for reason in reasons
+                )
+            )
+        ):
+            raise AuditConflictError(
+                "Audit changed during reassessment. "
+                "Please retry."
+            ) from exc
+
+        raise StorageError(
+            "Unable to save reassessment transaction."
+        ) from exc
+
+    except BotoCoreError as exc:
+        raise StorageError(
+            "Unable to save reassessment transaction."
+        ) from exc
+
+    return new_record
+
+def validate_record_size(record):
+    """Reject audit records exceeding the application size limit."""
+
+    if not isinstance(record, dict):
+        raise StorageError("Invalid audit record.")
+
+    try:
+        serialized = json.dumps(
+            from_dynamodb(record),
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+
+        size_bytes = len(serialized.encode("utf-8"))
+
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise StorageError(
+            "Unable to serialize audit record."
+        ) from exc
+
+    if size_bytes > MAX_AUDIT_RECORD_SIZE:
+        raise StorageError(
+            "Audit record exceeds the maximum storage size."
+        )
+
+    return size_bytes
