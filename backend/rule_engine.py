@@ -548,3 +548,165 @@ def run_safety_assessment(
         "clarification_questions": questions,
         "electrical_analysis": electrical_analysis,
     }
+
+def apply_verification_answer(hazard, question, answer):
+    """Update a hazard using a user's verification answer."""
+
+    if question["hazard_id"] != hazard["hazard_id"]:
+        raise ValueError("Question does not belong to this hazard.")
+
+    valid_answers = {
+        option["value"]
+        for option in question["options"]
+    }
+
+    if not isinstance(answer, str) or answer not in valid_answers:
+        raise ValueError("Invalid verification answer.")
+
+    updated = {
+        **hazard,
+        "evidence": list(hazard.get("evidence", [])),
+    }
+
+    if answer == "yes":
+        updated["finding_status"] = "user_confirmed"
+        updated["confidence"] = "high"
+        updated["verification_required"] = False
+        updated["source"] = "combined"
+
+        updated["evidence"].append(
+            f"User answered Yes: {question['question']}"
+        )
+
+    elif answer == "no":
+        updated["finding_status"] = "user_disputed"
+        updated["verification_required"] = False
+        updated["source"] = "combined"
+
+        updated["evidence"].append(
+            f"User answered No: {question['question']}"
+        )
+
+    elif answer == "unknown":
+        updated["finding_status"] = "unverified"
+        updated["verification_required"] = True
+
+        updated["evidence"].append(
+            f"User answered Not sure: {question['question']}"
+        )
+
+    return updated
+
+def process_verification_answers(audit, answers):
+    """Process clarification answers for an existing audit."""
+
+    if not isinstance(answers, list) or not answers:
+        raise ValueError("At least one answer is required.")
+
+    hazards = {
+        hazard["hazard_id"]: hazard
+        for hazard in audit["hazards"]
+    }
+
+    questions = {
+        question["question_id"]: question
+        for question in audit["clarification_questions"]
+    }
+
+    updated_hazards = {}
+    answered_questions = set()
+    completed_questions = set()
+
+    verification_summary = {
+        "questions_answered": 0,
+        "hazards_confirmed": 0,
+        "hazards_disputed": 0,
+        "hazards_remaining_uncertain": 0,
+    }
+
+    for item in answers:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid answer format.")
+
+        question_id = item.get("question_id")
+        answer = item.get("answer")
+
+        if not isinstance(question_id, str):
+            raise ValueError("Invalid question ID.")
+
+        if question_id not in questions:
+            raise ValueError("Unknown question ID.")
+
+        if question_id in answered_questions:
+            raise ValueError("Duplicate question answer.")
+
+        question = questions[question_id]
+        hazard_id = question["hazard_id"]
+
+        if hazard_id not in hazards:
+            raise ValueError("Associated hazard not found.")
+
+        hazard = updated_hazards.get(
+            hazard_id, hazards[hazard_id]
+        )
+
+        updated = apply_verification_answer(
+            hazard, question, answer
+        )
+
+        updated_hazards[hazard_id] = updated
+        answered_questions.add(question_id)
+
+        if answer != "unknown":
+            completed_questions.add(question_id)
+
+    all_hazards = [
+        updated_hazards.get(h["hazard_id"], h)
+        for h in audit["hazards"]
+    ]
+
+    remaining_questions = [
+        question
+        for question in audit["clarification_questions"]
+        if question["question_id"] not in completed_questions
+    ]
+
+    verification_summary["questions_answered"] = len(
+        answered_questions
+    )
+
+    verification_summary["hazards_confirmed"] = sum(
+        h["finding_status"] == "user_confirmed"
+        for h in updated_hazards.values()
+    )
+
+    verification_summary["hazards_disputed"] = sum(
+        h["finding_status"] == "user_disputed"
+        for h in updated_hazards.values()
+    )
+
+    verification_summary["hazards_remaining_uncertain"] = sum(
+        h.get("verification_required") is True
+        for h in all_hazards
+        if h.get("finding_status") != "resolved"
+    )
+
+    return {
+        "status": "success",
+        "audit_id": audit["audit_id"],
+        "audit_status": (
+            "awaiting_verification"
+            if any(q["required"] for q in remaining_questions)
+            else "completed"
+        ),
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+        "overall_risk": calculate_overall_risk(
+            all_hazards,
+            audit.get("assessment_complete", False),
+        ),
+        "verification_summary": verification_summary,
+        "summary": generate_hazard_summary(all_hazards),
+        "updated_hazards": list(updated_hazards.values()),
+        "remaining_questions": remaining_questions,
+        "limitations": audit.get("limitations", []),
+    }

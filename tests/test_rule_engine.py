@@ -265,3 +265,146 @@ def test_unified_assessment():
     assert result["audit_status"] == "awaiting_verification"
     assert result["summary"]["total_hazards"] == 3
     assert len(result["clarification_questions"]) == 1
+
+from backend.rule_engine import (
+    apply_verification_answer,
+    process_verification_answers,
+)
+
+
+def make_verification_audit():
+    hazards = [
+        create_hazard("FIRE_001"),
+        create_hazard("ELEC_001"),
+    ]
+
+    return {
+        "audit_id": "audit_test",
+        "hazards": hazards,
+        "clarification_questions":
+            generate_clarification_questions(hazards),
+    }
+
+
+@pytest.mark.parametrize(
+    "answer,status,required",
+    [
+        ("yes", "user_confirmed", False),
+        ("no", "user_disputed", False),
+        ("unknown", "unverified", True),
+    ],
+)
+def test_verification_answer(answer, status, required):
+    audit = make_verification_audit()
+    hazard = audit["hazards"][0]
+    question = audit["clarification_questions"][0]
+
+    updated = apply_verification_answer(
+        hazard, question, answer
+    )
+
+    assert updated["finding_status"] == status
+    assert updated["verification_required"] is required
+    assert updated["severity"] == hazard["severity"]
+    assert hazard["finding_status"] == "unverified"
+
+
+def test_invalid_verification_answer():
+    audit = make_verification_audit()
+
+    with pytest.raises(ValueError):
+        apply_verification_answer(
+            audit["hazards"][0],
+            audit["clarification_questions"][0],
+            "invalid",
+        )
+
+
+def test_verification_hazard_mismatch():
+    audit = make_verification_audit()
+
+    with pytest.raises(ValueError):
+        apply_verification_answer(
+            audit["hazards"][1],
+            audit["clarification_questions"][0],
+            "yes",
+        )
+
+
+def test_batch_verification():
+    audit = make_verification_audit()
+    question = audit["clarification_questions"][0]
+
+    result = process_verification_answers(audit, [{
+        "question_id": question["question_id"],
+        "answer": "yes",
+    }])
+
+    assert result["audit_status"] == "completed"
+    assert result["overall_risk"] == "critical"
+    assert result["remaining_questions"] == []
+    assert result["verification_summary"][
+        "hazards_confirmed"
+    ] == 1
+
+
+def test_uncertain_verification():
+    audit = make_verification_audit()
+    question = audit["clarification_questions"][0]
+
+    result = process_verification_answers(audit, [{
+        "question_id": question["question_id"],
+        "answer": "unknown",
+    }])
+
+    assert result["audit_status"] == "awaiting_verification"
+    assert len(result["remaining_questions"]) == 1
+    assert result["summary"]["pending_verification"] == 1
+
+
+def test_disputed_hazard_remains_active():
+    audit = make_verification_audit()
+    question = audit["clarification_questions"][0]
+
+    result = process_verification_answers(audit, [{
+        "question_id": question["question_id"],
+        "answer": "no",
+    }])
+
+    assert result["summary"]["total_hazards"] == 2
+    assert result["summary"]["high"] == 1
+    assert result["verification_summary"][
+        "hazards_disputed"
+    ] == 1
+
+
+def test_duplicate_verification_answer():
+    audit = make_verification_audit()
+    question = audit["clarification_questions"][0]
+
+    answer = {
+        "question_id": question["question_id"],
+        "answer": "yes",
+    }
+
+    with pytest.raises(ValueError):
+        process_verification_answers(
+            audit, [answer, answer]
+        )
+
+
+def test_unknown_question():
+    audit = make_verification_audit()
+
+    with pytest.raises(ValueError):
+        process_verification_answers(audit, [{
+            "question_id": "invalid_question",
+            "answer": "yes",
+        }])
+
+
+def test_empty_verification_answers():
+    audit = make_verification_audit()
+
+    with pytest.raises(ValueError):
+        process_verification_answers(audit, [])
