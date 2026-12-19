@@ -371,3 +371,95 @@ def test_retained_electrical_hazard_has_question():
         updated["clarification_questions"][0]["hazard_id"]
         == retained["hazard_id"]
     )
+
+def _identity_audit(connection_ids, devices, include_visual=False):
+    from backend.rule_engine import generate_hazard_summary
+
+    hazards = []
+    connections = []
+    for connection_id in connection_ids:
+        hazard = create_hazard("ELEC_001")
+        hazards.append(hazard)
+        connections.append({
+            "connection_id": connection_id,
+            "connection_type": "extension_board",
+            "related_hazard_ids": [hazard["hazard_id"]],
+        })
+    for device in devices:
+        hazards.append(create_hazard("ELEC_002", evidence=[
+            f"Device: {device['device_name']}",
+            f"Device type: {device['device_type']}",
+            f"Connection type: {device['connection_type']}",
+        ]))
+    if include_visual:
+        hazards.append(create_hazard("FIRE_001"))
+
+    return {
+        "audit_id": "audit_identity_test",
+        "object_key": "original",
+        "overall_risk": "critical",
+        "hazards": hazards,
+        "summary": generate_hazard_summary(hazards),
+        "electrical_analysis": {"connections": connections},
+        "request_data": {"heating_devices": devices},
+    }
+
+
+def _identity_device(device_id, name, connection_id):
+    return {
+        "device_id": device_id,
+        "device_name": name,
+        "device_type": "room_heater",
+        "connection_type": "extension_board",
+        "connection_id": connection_id,
+        "quantity": 1,
+    }
+
+
+def _identity_reassess(original, current):
+    from backend.reassessment import (
+        prepare_updated_assessment, build_reassessment_response,
+    )
+    comparison = run_reassessment(
+        original, current,
+        updated_request_data=current["request_data"],
+    )
+    updated = prepare_updated_assessment(original, current, comparison)
+    updated.update(audit_id="audit_updated", object_key="updated")
+    response = build_reassessment_response(original, updated, comparison)
+    return updated, response["comparison"]["changes"]
+
+
+def test_reported_electrical_identities_do_not_duplicate():
+    devices = [
+        _identity_device("d1", "Heater 1", "c1"),
+        _identity_device("d2", "Heater 2", "c2"),
+    ]
+    original = _identity_audit(["c1", "c2"], devices)
+    current = _identity_audit(["c1", "c2"], devices)
+    updated, changes = _identity_reassess(original, current)
+    assert updated["summary"]["total_hazards"] == 4
+    assert changes["remaining_hazards"] == 4
+    assert changes["uncertain_hazards"] == 0
+    assert changes["hazard_count_change"] == 0
+
+
+def test_different_electrical_identities_remain_separate():
+    old = _identity_device("d1", "Heater 1", "c1")
+    new = _identity_device("d2", "Heater 2", "c2")
+    original = _identity_audit(["c1"], [old])
+    current = _identity_audit(["c2"], [new])
+    updated, changes = _identity_reassess(original, current)
+    assert updated["summary"]["total_hazards"] == 4
+    assert changes["uncertain_hazards"] == 2
+    assert changes["new_hazards"] == 2
+
+
+def test_visual_identity_still_requires_verification():
+    device = _identity_device("d1", "Heater 1", "c1")
+    original = _identity_audit(["c1"], [device], include_visual=True)
+    current = _identity_audit(["c1"], [device], include_visual=True)
+    updated, changes = _identity_reassess(original, current)
+    assert updated["summary"]["total_hazards"] == 4
+    assert changes["remaining_hazards"] == 2
+    assert changes["uncertain_hazards"] == 1

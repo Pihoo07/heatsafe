@@ -34,7 +34,75 @@ def share_safety_rule(original_hazard, new_hazard):
         & get_hazard_rule_ids(new_hazard)
     )
 
-def compare_hazards(original_hazards, new_hazards):
+def reported_hazard_identity(hazard, assessment, request_data):
+    """Return an unambiguous reported electrical identity, if available."""
+    from decimal import Decimal
+    evidence = hazard.get("evidence", [])
+    if (
+        hazard.get("finding_status") not in ("supported", "user_confirmed")
+        or hazard.get("marker") is not None
+        or "Finding retained from the previous audit." in evidence
+    ):
+        return None
+
+    rules = set(hazard.get("rule_ids", []))
+    if len(rules) != 1:
+        return None
+
+    rule = next(iter(rules))
+    if rule in ("ELEC_001", "ELEC_003"):
+        matches = [
+            c for c in assessment.get("electrical_analysis", {}).get("connections", [])
+            if hazard["hazard_id"] in c.get("related_hazard_ids", [])
+        ]
+        if len(matches) != 1:
+            return None
+        c = matches[0]
+        identity = (rule, c.get("connection_id"), c.get("connection_type"))
+
+    elif rule == "ELEC_002":
+        matches = [
+            d for d in (request_data or {}).get("heating_devices", [])
+            if d.get("device_name")
+            and f"Device: {d['device_name']}" in evidence
+            and f"Device type: {d.get('device_type')}" in evidence
+            and f"Connection type: {d.get('connection_type')}" in evidence
+        ]
+        if len(matches) != 1:
+            return None
+        d = matches[0]
+        identity = (
+            rule, d.get("device_id"), d.get("device_type"),
+            d.get("connection_id"), d.get("connection_type"),
+        )
+    else:
+        return None
+
+    if any(
+        not isinstance(value, str) or not value.strip()
+        or value.lower() == "unknown"
+        for value in identity
+    ):
+        return None
+
+    if rule == "ELEC_002":
+        quantity = d.get("quantity")
+        if (
+            isinstance(quantity, bool)
+            or not isinstance(quantity, (int, Decimal))
+            or quantity < 1
+            or quantity != int(quantity)
+        ):
+            return None
+        identity += (int(quantity),)
+
+    return identity
+
+
+def compare_hazards(
+    original_hazards, new_hazards,
+    original_identities=None, new_identities=None,
+):
     """Compare active hazards between two assessments."""
 
     original = get_active_hazards(original_hazards)
@@ -42,12 +110,20 @@ def compare_hazards(original_hazards, new_hazards):
 
     comparisons = []
     matched_new_ids = set()
+    original_identities = original_identities or {}
+    new_identities = new_identities or {}
 
     for old_hazard in original:
+        old_identity = original_identities.get(old_hazard["hazard_id"])
         candidates = [
             new_hazard
             for new_hazard in current
             if share_safety_rule(old_hazard, new_hazard)
+            and (
+                old_identity is None
+                or new_identities.get(new_hazard["hazard_id"]) is None
+                or old_identity == new_identities[new_hazard["hazard_id"]]
+            )
         ]
 
         if candidates:
@@ -66,6 +142,12 @@ def compare_hazards(original_hazards, new_hazards):
                     "in the new assessment."
                 ),
             })
+            if (
+                len(candidates) == 1
+                and old_identity is not None
+                and old_identity == new_identities.get(candidates[0]["hazard_id"])
+            ):
+                comparisons[-1]["same_reported_identity"] = True
 
         else:
             comparisons.append({
@@ -87,7 +169,7 @@ def compare_hazards(original_hazards, new_hazards):
             "new_hazard_ids": [new_hazard["hazard_id"]],
             "status": "new",
             "reason": (
-                "A different hazard type was detected "
+                "A new hazard or a different reported device or connection was detected "
                 "in the new assessment."
             ),
         })
@@ -161,6 +243,7 @@ def run_reassessment(
     original_audit,
     new_assessment,
     verified_resolutions=None,
+    updated_request_data=None,
 ):
     """Compare original and updated safety assessments."""
 
@@ -170,6 +253,18 @@ def run_reassessment(
     comparisons = compare_hazards(
         original_hazards,
         new_hazards,
+        original_identities={
+            h["hazard_id"]: reported_hazard_identity(
+                h, original_audit, original_audit.get("request_data")
+            )
+            for h in original_hazards
+        },
+        new_identities={
+            h["hazard_id"]: reported_hazard_identity(
+                h, new_assessment, updated_request_data
+            )
+            for h in new_hazards
+        },
     )
 
     comparisons = apply_resolution_evidence(
@@ -557,6 +652,14 @@ def prepare_updated_assessment(
             item["status"] = "uncertain"
 
         if item["status"] == "persistent":
+            if item.get("same_reported_identity") and not ambiguous:
+                item["reason"] = (
+                    "The finding remains indicated for the same reported "
+                    "device or connection. Physical safety is not "
+                    "independently verified."
+                )
+                continue
+
             item["status"] = "uncertain"
             item["reason"] = (
                 "A similar hazard was detected again, "

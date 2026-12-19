@@ -1155,6 +1155,7 @@ def handle_reassess(event):
         original_audit,
         new_assessment,
         verified_resolutions=verified_resolutions,
+        updated_request_data=data,
     )
 
     updated_assessment = prepare_updated_assessment(
