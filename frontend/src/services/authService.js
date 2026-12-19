@@ -273,8 +273,8 @@ function createSessionData(session) {
   const accessToken = session.getAccessToken()
   const idToken = session.getIdToken()
 
-  const accessPayload = accessToken.getPayload()
-  const identityPayload = idToken.getPayload()
+  const accessPayload = accessToken.decodePayload()
+  const identityPayload = idToken.decodePayload()
 
   return {
     user: {
