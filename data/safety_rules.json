@@ -1,0 +1,220 @@
+{
+  "version": "1.0.0",
+  "project": "HeatSafe",
+  "rules": [
+    {
+      "rule_id": "ELEC_001",
+      "category": "electrical",
+      "title": "Electrical connection overload",
+      "severity": "critical",
+      "trigger": "electrical_overload",
+      "source": "calculation",
+      "description": "The estimated connected load exceeds the rated connection capacity.",
+      "potential_consequences": [
+        "Overheating",
+        "Electrical fire",
+        "Connection damage"
+      ],
+      "recommendations": [
+        "Stop using the overloaded connection.",
+        "Reduce the connected electrical load.",
+        "Consult a qualified electrician."
+      ],
+      "verification_required": false,
+      "reference_ids": ["INTERNAL_001"]
+    },
+    {
+      "rule_id": "ELEC_002",
+      "category": "electrical",
+      "title": "Heater connected to an extension board",
+      "severity": "high",
+      "trigger": "heater_extension_connection",
+      "source": "user_input",
+      "description": "A portable electric space heater is connected through an extension board or power strip.",
+      "potential_consequences": [
+        "Connection overheating",
+        "Electrical fire"
+      ],
+      "recommendations": [
+        "Connect the heater directly to a suitable rated wall outlet.",
+        "Follow the heater manufacturer's instructions."
+      ],
+      "verification_required": false,
+      "reference_ids": ["REF_001", "REF_002"]
+    },
+    {
+      "rule_id": "ELEC_003",
+      "category": "electrical",
+      "title": "Electrical connection near rated capacity",
+      "severity": "medium",
+      "trigger": "electrical_near_limit",
+      "source": "calculation",
+      "description": "The estimated electrical load has reached the HeatSafe precautionary utilization threshold.",
+      "potential_consequences": [
+        "Overloading if additional devices are connected"
+      ],
+      "recommendations": [
+        "Avoid connecting additional high-power devices.",
+        "Verify the connection rating."
+      ],
+      "verification_required": false,
+      "reference_ids": ["INTERNAL_001"]
+    },
+    {
+      "rule_id": "FIRE_001",
+      "category": "fire",
+      "title": "Combustible material near heater",
+      "severity": "high",
+      "trigger": "combustible_near_heater",
+      "source": "visual_ai",
+      "description": "Potentially combustible material appears close to a heating device.",
+      "potential_consequences": [
+        "Material ignition",
+        "Room fire"
+      ],
+      "recommendations": [
+        "Move combustible materials away from the heater.",
+        "Verify the actual clearance against applicable safety guidance and manufacturer instructions."
+      ],
+      "verification_required": true,
+      "reference_ids": ["REF_001"]
+    },
+    {
+      "rule_id": "FIRE_002",
+      "category": "fire",
+      "title": "Potentially unstable heater placement",
+      "severity": "high",
+      "trigger": "unstable_heater_placement",
+      "source": "visual_ai",
+      "description": "A portable heater appears to be positioned on an unstable or unsuitable surface.",
+      "potential_consequences": [
+        "Heater tipping",
+        "Fire",
+        "Contact burns"
+      ],
+      "recommendations": [
+        "Switch off the heater before repositioning it.",
+        "Place it on a stable surface permitted by the manufacturer."
+      ],
+      "verification_required": true,
+      "reference_ids": ["REF_002"]
+    },
+    {
+      "rule_id": "VENT_001",
+      "category": "ventilation",
+      "title": "Potentially inadequate ventilation",
+      "severity": "high",
+      "trigger": "fuel_heater_closed_room",
+      "source": "user_input",
+      "description": "A fuel-burning heater is reportedly operating in a closed room. Adequate ventilation and safe installation have not been established.",
+      "potential_consequences": [
+        "Indoor pollutant accumulation",
+        "Potential carbon monoxide exposure"
+      ],
+      "recommendations": [
+        "Stop using the heater until safe indoor operation is established.",
+        "Verify ventilation and venting requirements.",
+        "Follow manufacturer instructions and seek professional inspection."
+      ],
+      "verification_required": true,
+      "reference_ids": ["REF_003", "REF_004"]
+    },
+    {
+      "rule_id": "CO_001",
+      "category": "carbon_monoxide",
+      "title": "Indoor charcoal combustion",
+      "severity": "critical",
+      "trigger": "indoor_charcoal_use",
+      "source": "user_input",
+      "description": "Charcoal combustion indoors presents a serious carbon monoxide poisoning risk.",
+      "potential_consequences": [
+        "Carbon monoxide poisoning",
+        "Loss of consciousness",
+        "Death"
+      ],
+      "recommendations": [
+        "Never burn charcoal indoors.",
+        "If charcoal is burning indoors, move everyone outside to fresh air.",
+        "Contact local emergency services if exposure is suspected."
+      ],
+      "verification_required": false,
+      "reference_ids": ["REF_003"]
+    },
+    {
+      "rule_id": "CO_002",
+      "category": "carbon_monoxide",
+      "title": "Missing carbon monoxide alarm",
+      "severity": "high",
+      "trigger": "fuel_heater_without_co_alarm",
+      "source": "user_input",
+      "description": "A fuel-burning heater is present and the user reports that no carbon monoxide alarm is installed.",
+      "potential_consequences": [
+        "Undetected carbon monoxide exposure",
+        "Delayed emergency response"
+      ],
+      "recommendations": [
+        "Install suitable carbon monoxide alarms.",
+        "Follow alarm placement and testing instructions.",
+        "Do not rely on alarms as a substitute for safe appliance operation."
+      ],
+      "verification_required": false,
+      "reference_ids": ["REF_004"]
+    },
+    {
+      "rule_id": "BURN_001",
+      "category": "burn",
+      "title": "Potential contact burn hazard",
+      "severity": "medium",
+      "trigger": "accessible_hot_surface",
+      "source": "visual_ai",
+      "description": "A potentially hot heater surface appears accessible to occupants.",
+      "potential_consequences": [
+        "Accidental contact burns"
+      ],
+      "recommendations": [
+        "Avoid contact with hot heater surfaces.",
+        "Keep children and pets away from operating heaters."
+      ],
+      "verification_required": true,
+      "reference_ids": ["REF_002"]
+    },
+    {
+      "rule_id": "DEV_001",
+      "category": "device_usage",
+      "title": "Portable space heater used while sleeping",
+      "severity": "high",
+      "trigger": "heater_used_while_sleeping",
+      "source": "user_input",
+      "description": "The user reports operating a portable space heater while sleeping.",
+      "potential_consequences": [
+        "Unnoticed overheating",
+        "Delayed response to fire"
+      ],
+      "recommendations": [
+        "Switch off portable space heaters before sleeping.",
+        "Follow manufacturer operating instructions."
+      ],
+      "verification_required": false,
+      "reference_ids": ["REF_001"]
+    },
+    {
+      "rule_id": "GEN_001",
+      "category": "general",
+      "title": "Potential trip hazard",
+      "severity": "medium",
+      "trigger": "trailing_cable",
+      "source": "visual_ai",
+      "description": "A cable appears to cross a potential walking area.",
+      "potential_consequences": [
+        "Trips and falls",
+        "Accidental heater displacement"
+      ],
+      "recommendations": [
+        "Keep cables away from walking areas.",
+        "Do not route heater cables underneath carpets."
+      ],
+      "verification_required": true,
+      "reference_ids": ["REF_002"]
+    }
+  ]
+}

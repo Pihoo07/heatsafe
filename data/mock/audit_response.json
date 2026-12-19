@@ -4,19 +4,19 @@
   "audit_status": "awaiting_verification",
   "created_at": "2026-12-17T14:00:00Z",
   "updated_at": "2026-12-17T14:00:00Z",
-  "object_key": "uploads/upload_001/living_room.jpg",
+  "object_key": "uploads/user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/upload_11111111111111111111111111111111/living_room.jpg",
   "image_access": {
     "view_url": "https://example.invalid/mock-room-image",
     "expires_in": 300
   },
   "overall_risk": "critical",
   "summary": {
-    "total_hazards": 3,
+    "total_hazards": 4,
     "critical": 1,
-    "high": 1,
+    "high": 2,
     "medium": 1,
     "low": 0,
-    "pending_verification": 1
+    "pending_verification": 2
   },
   "hazards": [
     {
@@ -47,6 +47,32 @@
       "finding_status": "supported",
       "rule_ids": [
         "ELEC_001"
+      ]
+    },
+        {
+      "hazard_id": "hazard_004",
+      "category": "electrical",
+      "title": "Heater connected to an extension board",
+      "description": "A portable electric space heater is connected through an extension board or power strip.",
+      "severity": "high",
+      "confidence": "high",
+      "source": "user_input",
+      "evidence": [
+        "Reported connection type: extension_board"
+      ],
+      "potential_consequences": [
+        "Connection overheating",
+        "Electrical fire"
+      ],
+      "recommendations": [
+        "Connect the heater directly to a suitable rated wall outlet.",
+        "Follow the heater manufacturer's instructions."
+      ],
+      "marker": null,
+      "verification_required": false,
+      "finding_status": "supported",
+      "rule_ids": [
+        "ELEC_002"
       ]
     },
     {
@@ -107,7 +133,7 @@
         "width": 0.35,
         "height": 0.12
       },
-      "verification_required": false,
+      "verification_required": true,
       "finding_status": "unverified",
       "rule_ids": [
         "GEN_001"
@@ -160,11 +186,32 @@
       "Electrical ratings are supplied by the user."
     ]
   },
-  "clarification_questions": [
+    "clarification_questions": [
     {
       "question_id": "question_001",
       "hazard_id": "hazard_002",
       "question": "Is the curtain within the minimum clearance specified by the heater manufacturer?",
+      "answer_type": "single_choice",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Yes"
+        },
+        {
+          "value": "no",
+          "label": "No"
+        },
+        {
+          "value": "unknown",
+          "label": "Not sure"
+        }
+      ],
+      "required": true
+    },
+    {
+      "question_id": "question_002",
+      "hazard_id": "hazard_003",
+      "question": "Does the cable cross an area where people normally walk?",
       "answer_type": "single_choice",
       "options": [
         {
