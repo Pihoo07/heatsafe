@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 
 import AuditContext from './AuditContext'
@@ -47,7 +46,7 @@ function AuditProvider({ children }) {
       },
 
       // Previous findings no longer represent
-      // the edited questionnaire
+      // the edited questionnaire.
       auditId: null,
       initialAudit: null,
       currentAudit: null,
@@ -67,8 +66,12 @@ function AuditProvider({ children }) {
   function setAuditResult(result) {
     updateAudit({
       auditId: result.audit_id,
-      initialAudit: result,
-      currentAudit: result,
+
+      // Keep the original assessment separate
+      // from subsequent verification updates.
+      initialAudit: structuredClone(result),
+      currentAudit: structuredClone(result),
+
       verificationAnswers: [],
       verificationResult: null,
       correctiveActions: [],
@@ -81,7 +84,7 @@ function AuditProvider({ children }) {
     })
   }
 
-  // Store answers to clarification questions
+  // Store unsubmitted clarification answer drafts
   function setVerificationAnswers(answers) {
     updateAudit({
       verificationAnswers: answers,
@@ -95,7 +98,9 @@ function AuditProvider({ children }) {
 
       if (
         !currentAudit ||
-        result.audit_id !== currentAudit.audit_id
+        result?.audit_id !== currentAudit.audit_id ||
+        !Array.isArray(result.updated_hazards) ||
+        !Array.isArray(result.remaining_questions)
       ) {
         return previousState
       }
@@ -107,26 +112,42 @@ function AuditProvider({ children }) {
         ])
       )
 
+      const mergedHazards = currentAudit.hazards.map(
+        (hazard) =>
+          updatedHazards.get(hazard.hazard_id) ||
+          hazard
+      )
+
       return {
         ...previousState,
 
-        verificationResult: result,
+        // Store the latest verification outcome.
+        verificationResult: structuredClone(result),
+
+        // Submitted answers must not be reused
+        // automatically in another clarification round.
+        verificationAnswers: [],
 
         currentAudit: {
           ...currentAudit,
 
           audit_status: result.audit_status,
           overall_risk: result.overall_risk,
-          summary: result.summary,
+          summary: structuredClone(result.summary),
 
-          hazards: currentAudit.hazards.map(
-            (hazard) =>
-              updatedHazards.get(hazard.hazard_id) ||
-              hazard
+          updated_at:
+            result.verified_at ||
+            currentAudit.updated_at,
+
+          // Replace updated hazards by ID.
+          // Preserve every unchanged finding.
+          hazards: structuredClone(mergedHazards),
+
+          // The backend determines which questions
+          // remain pending after verification.
+          clarification_questions: structuredClone(
+            result.remaining_questions
           ),
-
-          clarification_questions:
-            result.remaining_questions,
 
           limitations: [
             ...new Set([
@@ -136,6 +157,8 @@ function AuditProvider({ children }) {
           ],
         },
 
+        // Previous comparisons may no longer reflect
+        // the latest verification state.
         reassessmentResult: null,
         reassessedAudit: null,
         error: null,
@@ -166,6 +189,8 @@ function AuditProvider({ children }) {
   function setReassessmentObjectKey(objectKey) {
     updateAudit({
       reassessmentObjectKey: objectKey,
+      reassessmentResult: null,
+      reassessedAudit: null,
     })
   }
 
@@ -180,17 +205,54 @@ function AuditProvider({ children }) {
 
   // Store reassessment comparison response
   function setReassessmentResult(result) {
-    updateAudit({
-      reassessmentResult: result,
-      reassessedAudit: null,
-      error: null,
+    setAuditState((previousState) => {
+      if (
+        !previousState.currentAudit ||
+        result?.original_audit_id !==
+          previousState.currentAudit.audit_id ||
+        result?.comparison?.before?.object_key !==
+          previousState.currentAudit.object_key ||
+        result?.comparison?.after?.object_key !==
+          previousState.reassessmentObjectKey
+      ) {
+        return previousState
+      }
+
+      return {
+        ...previousState,
+        reassessmentResult: structuredClone(result),
+        reassessedAudit: null,
+        error: null,
+      }
     })
   }
 
   // Store the complete new audit report
   function setReassessedAudit(result) {
-    updateAudit({
-      reassessedAudit: result,
+    setAuditState((previousState) => {
+      if (result === null) {
+        return {
+          ...previousState,
+          reassessedAudit: null,
+        }
+      }
+
+      const comparison =
+        previousState.reassessmentResult
+
+      if (
+        !comparison ||
+        result?.audit_id !== comparison.new_audit_id ||
+        result?.object_key !==
+          comparison.comparison?.after?.object_key
+      ) {
+        return previousState
+      }
+
+      return {
+        ...previousState,
+        reassessedAudit: structuredClone(result),
+      }
     })
   }
 

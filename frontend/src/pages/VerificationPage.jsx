@@ -1,4 +1,3 @@
-
 import {
   useEffect,
   useRef,
@@ -55,8 +54,8 @@ export default function VerificationPage() {
     auditService.isMockMode() ||
     report?.is_mock === true
 
-  const [answers, setAnswers] = useState(() =>
-    Object.fromEntries(
+  const [answers, setAnswers] = useState(() => {
+    const savedAnswers = new Map(
       (auditState.verificationAnswers || []).map(
         (item) => [
           item.question_id,
@@ -64,7 +63,21 @@ export default function VerificationPage() {
         ]
       )
     )
-  )
+
+    return Object.fromEntries(
+      questions
+        .filter((question) =>
+          isValidVerificationAnswer(
+            question,
+            savedAnswers.get(question.question_id)
+          )
+        )
+        .map((question) => [
+          question.question_id,
+          savedAnswers.get(question.question_id),
+        ])
+    )
+  })
 
   const [submitted, setSubmitted] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -94,6 +107,27 @@ export default function VerificationPage() {
         answers[question.question_id]
       )
   ).length
+
+  const unknownCount = questions.filter(
+    (question) =>
+      answers[question.question_id] === 'unknown' &&
+      isValidVerificationAnswer(
+        question,
+        answers[question.question_id]
+      )
+  ).length
+
+  const pendingCount =
+    report?.summary?.pending_verification ??
+    hazards.filter(
+      (hazard) => hazard.verification_required === true
+    ).length
+
+  const verificationSummary =
+    auditState.verificationResult?.audit_id ===
+    report?.audit_id
+      ? auditState.verificationResult?.verification_summary
+      : null
 
   const handleAnswerChange = (questionId, answer) => {
     if (submissionLockRef.current) return
@@ -126,10 +160,19 @@ export default function VerificationPage() {
     setError(null)
     setNotice(null)
 
-    if (!validation.valid || answeredCount === 0) {
+    if (answeredCount === 0) {
       setError(
-        'Please complete the required clarification questions.'
+        'Select at least one answer before submitting. You may leave other questions unanswered.'
       )
+
+      return
+    }
+
+    if (!validation.valid) {
+      setError(
+        'One or more selected answers are invalid. Please review your selections.'
+      )
+
       return
     }
 
@@ -153,17 +196,27 @@ export default function VerificationPage() {
         report
       )
 
-      setVerificationAnswers(payload.answers)
       setVerificationResult(result)
 
-      // Do not reuse previous answers for a new
-      // round of clarification questions.
+      // Clear submitted selections so that previous
+      // answers are not automatically submitted again.
+      setVerificationAnswers([])
       setAnswers({})
       setSubmitted(false)
 
-      if (result.remaining_questions.length > 0) {
+      if (
+        result.audit_status === 'awaiting_verification' ||
+        result.remaining_questions.length > 0
+      ) {
+        const remainingCount =
+          result.remaining_questions.length
+
         setNotice(
-          'Findings updated. Additional clarification is available below.'
+          `Findings updated. ${remainingCount} ${
+            remainingCount === 1
+              ? 'clarification question remains'
+              : 'clarification questions remain'
+          }. You may provide additional answers or review the recommended corrective actions.`
         )
       } else {
         navigate('/audit/actions', {
@@ -176,9 +229,7 @@ export default function VerificationPage() {
       switch (failure?.code) {
         case 'INVALID_ANSWER':
           setError(
-            isMockMode
-              ? 'This demonstration supports only the Yes answer for the sample question. Other outcomes require the live backend.'
-              : 'One or more answers were rejected. Review your answers.'
+            'One or more answers were rejected. Review the available questions and selected answers.'
           )
           break
 
@@ -189,6 +240,7 @@ export default function VerificationPage() {
           break
 
         case 'REQUEST_TIMEOUT':
+        case 'ANALYSIS_TIMEOUT':
           setError(
             'Verification timed out. The server may have processed the request. Review the audit before submitting again.'
           )
@@ -197,6 +249,37 @@ export default function VerificationPage() {
         case 'AUDIT_CONFLICT':
           setError(
             'The audit may have changed. Review the current findings before continuing.'
+          )
+          break
+
+        case 'UNAUTHORIZED':
+        case 'AUTH_REQUIRED':
+          setError(
+            'Your session is no longer authorized. Please sign in again.'
+          )
+          break
+
+        case 'ACCESS_DENIED':
+          setError(
+            'You do not have permission to verify this audit.'
+          )
+          break
+
+        case 'AUDIT_NOT_FOUND':
+          setError(
+            'The audit could not be found. Return to the results or start a new assessment.'
+          )
+          break
+
+        case 'RATE_LIMIT_EXCEEDED':
+          setError(
+            'Too many requests. Please wait before submitting again.'
+          )
+          break
+
+        case 'REQUEST_CANCELLED':
+          setError(
+            'The verification request was cancelled.'
           )
           break
 
@@ -214,22 +297,36 @@ export default function VerificationPage() {
     }
   }
 
-  const handleBack = () => {
-    if (submissionLockRef.current) return
-
+  const saveDraftAnswers = () => {
     setVerificationAnswers(
       questions
-        .filter(
-          (question) =>
-            answers[question.question_id] !== undefined
+        .filter((question) =>
+          isValidVerificationAnswer(
+            question,
+            answers[question.question_id]
+          )
         )
         .map((question) => ({
           question_id: question.question_id,
           answer: answers[question.question_id],
         }))
     )
+  }
+
+  const handleBack = () => {
+    if (submissionLockRef.current) return
+
+    saveDraftAnswers()
 
     navigate('/audit/results')
+  }
+
+  const handleContinue = () => {
+    if (submissionLockRef.current) return
+
+    saveDraftAnswers()
+
+    navigate('/audit/actions')
   }
 
   if (!report) {
@@ -287,6 +384,15 @@ export default function VerificationPage() {
               Your answers may help refine the
               existing safety assessment.
             </p>
+
+            <p className="
+              mt-2 text-sm leading-relaxed
+              text-slate-500
+            ">
+              You can submit one or more answers
+              at a time. Unanswered questions
+              remain pending.
+            </p>
           </div>
         </div>
       </section>
@@ -311,17 +417,24 @@ export default function VerificationPage() {
 
             <p className="mt-1">
               These questions refer to sample findings,
-              not your uploaded room. Select Yes for
-              the sample question to demonstrate the
-              available verification response.
-              Other answers require the live backend.
+              not your uploaded room. You can select
+              Yes, No or Not sure and submit answers
+              individually or together.
+            </p>
+
+            <p className="mt-2">
+              Verification outcomes are simulated.
+              They do not establish the safety of
+              your actual room.
             </p>
           </div>
         </div>
       )}
 
       {/* Progress summary */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="
+        grid grid-cols-2 gap-3 sm:grid-cols-3
+      ">
         <div className="
           rounded-xl border border-slate-200
           bg-white p-4 shadow-sm
@@ -343,7 +456,7 @@ export default function VerificationPage() {
           bg-white p-4 shadow-sm
         ">
           <p className="text-xs text-slate-500">
-            Questions answered
+            Answers selected
           </p>
 
           <p className="
@@ -351,6 +464,23 @@ export default function VerificationPage() {
             text-green-600
           ">
             {answeredCount}
+          </p>
+        </div>
+
+        <div className="
+          col-span-2 rounded-xl border
+          border-slate-200 bg-white p-4
+          shadow-sm sm:col-span-1
+        ">
+          <p className="text-xs text-slate-500">
+            Findings pending verification
+          </p>
+
+          <p className="
+            mt-2 text-3xl font-bold
+            text-amber-600
+          ">
+            {pendingCount}
           </p>
         </div>
       </div>
@@ -370,8 +500,8 @@ export default function VerificationPage() {
           Never touch electrical connections,
           move operating heaters or approach unsafe
           equipment to answer a question.
-          If you are unsure, use an available
-          unknown-answer option rather than guessing.
+          If you are unsure, select Not sure
+          rather than guessing.
         </p>
       </section>
 
@@ -399,6 +529,82 @@ export default function VerificationPage() {
           <AlertCircle className="h-5 w-5 shrink-0" />
           {error}
         </div>
+      )}
+
+      {/* Latest verification outcome */}
+      {verificationSummary && (
+        <section className="
+          rounded-2xl border border-slate-200
+          bg-white p-5 shadow-sm
+        ">
+          <h3 className="
+            font-semibold text-slate-900
+          ">
+            Latest verification outcome
+          </h3>
+
+          <div className="
+            mt-4 grid grid-cols-2 gap-3
+            sm:grid-cols-4
+          ">
+            {[
+              {
+                label: 'Answers submitted',
+                value:
+                  verificationSummary.questions_answered,
+                color: 'text-slate-900',
+              },
+              {
+                label: 'Confirmed',
+                value:
+                  verificationSummary.hazards_confirmed,
+                color: 'text-green-600',
+              },
+              {
+                label: 'Disputed',
+                value:
+                  verificationSummary.hazards_disputed,
+                color: 'text-orange-600',
+              },
+              {
+                label: 'Remaining uncertain',
+                value:
+                  verificationSummary.hazards_remaining_uncertain,
+                color: 'text-amber-600',
+              },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="
+                  rounded-xl bg-slate-50 p-3
+                "
+              >
+                <p className="
+                  text-xs text-slate-500
+                ">
+                  {item.label}
+                </p>
+
+                <p className={`
+                  mt-2 text-2xl font-bold
+                  ${item.color}
+                `}>
+                  {item.value}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <p className="
+            mt-4 text-xs leading-relaxed
+            text-slate-500
+          ">
+            These are the outcomes reported for the
+            latest verification submission.
+            Confirmation or dispute does not establish
+            that a hazard has been resolved.
+          </p>
+        </section>
       )}
 
       <div className="
@@ -462,6 +668,53 @@ export default function VerificationPage() {
             ))
           )}
 
+          {/* Submission information */}
+          {questions.length > 0 && (
+            <section className="
+              flex items-start gap-3 rounded-xl
+              border border-slate-200
+              bg-slate-50 p-4
+            ">
+              <Info className="
+                h-5 w-5 shrink-0 text-slate-500
+              " />
+
+              <div className="
+                space-y-2 text-sm leading-relaxed
+                text-slate-600
+              ">
+                <p>
+                  Submit at least one selected answer.
+                  You do not need to answer every
+                  question in the same submission.
+                </p>
+
+                {answeredCount > 0 &&
+                  answeredCount < questions.length && (
+                    <p className="
+                      font-medium text-amber-700
+                    ">
+                      {questions.length - answeredCount}{' '}
+                      unanswered{' '}
+                      {questions.length - answeredCount === 1
+                        ? 'question will'
+                        : 'questions will'}{' '}
+                      remain pending.
+                    </p>
+                  )}
+
+                {unknownCount > 0 && (
+                  <p className="
+                    font-medium text-amber-700
+                  ">
+                    Answers marked Not sure will
+                    retain the corresponding uncertainty.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
           {/* Navigation */}
           <section className="
             rounded-2xl border border-slate-200
@@ -491,13 +744,18 @@ export default function VerificationPage() {
               {questions.length > 0 ? (
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting ||
+                    answeredCount === 0 ||
+                    !validation.valid
+                  }
                   className="
                     inline-flex items-center
                     justify-center gap-2 rounded-xl
                     bg-orange-600 px-5 py-3
                     text-sm font-semibold text-white
                     hover:bg-orange-700
+                    disabled:cursor-not-allowed
                     disabled:opacity-50
                   "
                 >
@@ -518,7 +776,7 @@ export default function VerificationPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => navigate('/audit/actions')}
+                  onClick={handleContinue}
                   className="
                     inline-flex items-center
                     justify-center gap-2 rounded-xl
@@ -532,6 +790,42 @@ export default function VerificationPage() {
                 </button>
               )}
             </div>
+
+            {questions.length > 0 && (
+              <div className="
+                mt-5 border-t border-slate-100 pt-5
+              ">
+                <p className="
+                  text-xs leading-relaxed
+                  text-slate-500
+                ">
+                  You do not need to delay corrective
+                  actions while clarification is pending.
+                  Unsubmitted selections will be saved
+                  locally as drafts, not sent to the
+                  verification service.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={handleContinue}
+                  className="
+                    mt-3 inline-flex w-full
+                    items-center justify-center
+                    gap-2 rounded-xl border
+                    border-orange-200 bg-orange-50
+                    px-5 py-3 text-sm font-semibold
+                    text-orange-700
+                    hover:bg-orange-100
+                    disabled:opacity-50
+                  "
+                >
+                  Continue with Pending Verification
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
           </section>
         </form>
 
@@ -576,8 +870,38 @@ export default function VerificationPage() {
               <span className="
                 text-lg font-bold text-slate-900
               ">
-                {hazards.length}
+                {report.summary?.total_hazards ??
+                  hazards.length}
               </span>
+            </div>
+
+            <div className="
+              mt-4 border-t border-slate-100 pt-4
+            ">
+              <p className="
+                text-sm text-slate-600
+              ">
+                Verification status
+              </p>
+
+              <p className={`
+                mt-2 text-sm font-semibold
+                ${report.audit_status === 'completed'
+                  ? 'text-green-700'
+                  : 'text-amber-700'}
+              `}>
+                {report.audit_status === 'completed'
+                  ? 'Completed'
+                  : 'Awaiting verification'}
+              </p>
+
+              <p className="
+                mt-2 text-xs leading-relaxed
+                text-slate-500
+              ">
+                Verification completion is not
+                a safety certification.
+              </p>
             </div>
           </section>
 
@@ -596,13 +920,23 @@ export default function VerificationPage() {
               text-sm leading-relaxed text-slate-600
             ">
               <li>
-                Your answers provide additional
-                context for uncertain findings.
+                Yes confirms the reported observation
+                using your supplied information.
               </li>
 
               <li>
-                The backend evaluates the answers
-                and updates applicable hazards.
+                No disputes the observation but
+                does not establish hazard resolution.
+              </li>
+
+              <li>
+                Not sure preserves uncertainty
+                and keeps clarification pending.
+              </li>
+
+              <li>
+                Unanswered questions remain available
+                for later verification.
               </li>
 
               <li>

@@ -1,4 +1,3 @@
-
 import {
   HelpCircle,
   AlertCircle,
@@ -12,14 +11,6 @@ import {
 import {
   isValidVerificationAnswer,
 } from '../../utils/verificationValidation.js'
-
-const inputClass = `
-  w-full rounded-xl border border-slate-300
-  bg-white px-4 py-3 text-sm text-slate-800
-  outline-none focus:border-orange-500
-  focus:ring-2 focus:ring-orange-100
-  disabled:bg-slate-100
-`
 
 export default function VerificationQuestion({
   question,
@@ -35,178 +26,12 @@ export default function VerificationQuestion({
     value
   )
 
-  const options = question.options || []
+  const options = Array.isArray(question.options)
+    ? question.options
+    : []
 
-  const renderOption = (
-    option,
-    selected,
-    type,
-    handleChange
-  ) => (
-    <label
-      key={String(option.value)}
-      className={`
-        flex cursor-pointer items-center gap-3
-        rounded-xl border p-4
-        transition-colors
-        ${selected
-          ? 'border-orange-500 bg-orange-50'
-          : 'border-slate-200 bg-white hover:bg-slate-50'}
-        ${disabled
-          ? 'cursor-not-allowed opacity-60'
-          : ''}
-      `}
-    >
-      <input
-        type={type}
-        name={question.question_id}
-        checked={selected}
-        onChange={handleChange}
-        disabled={disabled}
-        className="h-4 w-4 shrink-0 accent-orange-600"
-      />
-
-      <span className={`
-        text-sm
-        ${selected
-          ? 'font-medium text-orange-800'
-          : 'text-slate-700'}
-      `}>
-        {option.label}
-      </span>
-    </label>
-  )
-
-  const renderAnswerInput = () => {
-    switch (question.answer_type) {
-      case 'single_choice':
-        return (
-          <div className="space-y-2">
-            {options.map((option) =>
-              renderOption(
-                option,
-                value === option.value,
-                'radio',
-                () => onChange(option.value)
-              )
-            )}
-          </div>
-        )
-
-      case 'multiple_choice':
-        return (
-          <div className="space-y-2">
-            {options.map((option) => {
-              const selectedValues =
-                Array.isArray(value) ? value : []
-
-              const selected =
-                selectedValues.includes(option.value)
-
-              return renderOption(
-                option,
-                selected,
-                'checkbox',
-                () => {
-                  onChange(
-                    selected
-                      ? selectedValues.filter(
-                          (item) => item !== option.value
-                        )
-                      : [...selectedValues, option.value]
-                  )
-                }
-              )
-            })}
-          </div>
-        )
-
-      case 'boolean':
-        return (
-          <div className="space-y-2">
-            {[
-              { value: true, label: 'Yes' },
-              { value: false, label: 'No' },
-              { value: null, label: 'Not sure' },
-            ].map((option) =>
-              renderOption(
-                option,
-                value === option.value,
-                'radio',
-                () => onChange(option.value)
-              )
-            )}
-          </div>
-        )
-
-      case 'number':
-        return (
-          <div className="space-y-3">
-            <input
-              type="number"
-              step="any"
-              aria-label="Numeric answer"
-              placeholder="Enter a value"
-              value={value ?? ''}
-              disabled={disabled || value === null}
-              className={inputClass}
-              onChange={(event) => {
-                const nextValue = event.target.value
-
-                onChange(
-                  nextValue === ''
-                    ? undefined
-                    : event.target.valueAsNumber
-                )
-              }}
-            />
-
-            <label className="
-              flex items-center gap-2
-              text-sm text-slate-600
-            ">
-              <input
-                type="checkbox"
-                checked={value === null}
-                disabled={disabled}
-                onChange={(event) =>
-                  onChange(
-                    event.target.checked
-                      ? null
-                      : undefined
-                  )
-                }
-                className="accent-orange-600"
-              />
-
-              I do not know the value
-            </label>
-          </div>
-        )
-
-      case 'text':
-        return (
-          <textarea
-            rows={4}
-            aria-label="Written answer"
-            placeholder="Describe what you know..."
-            value={value ?? ''}
-            disabled={disabled}
-            className={inputClass}
-            onChange={(event) =>
-              onChange(event.target.value)
-            }
-          />
-        )
-
-      default:
-        return (
-          <p className="text-sm text-red-600">
-            This question type is not supported.
-          </p>
-        )
-    }
-  }
+  const isSupported =
+    question.answer_type === 'single_choice'
 
   return (
     <fieldset className="
@@ -215,7 +40,7 @@ export default function VerificationQuestion({
       p-5 shadow-sm sm:p-6
     ">
       <legend className="sr-only">
-        Question {index + 1}
+        Question {index + 1}: {question.question}
       </legend>
 
       <header className="
@@ -239,7 +64,7 @@ export default function VerificationQuestion({
           {answered && (
             <CheckCircle2
               className="h-5 w-5 text-green-600"
-              aria-label="Answered"
+              aria-label="Answer selected"
             />
           )}
 
@@ -285,29 +110,115 @@ export default function VerificationQuestion({
         <p className="mt-1 text-xs text-slate-500">
           {question.required === false
             ? 'Optional question'
-            : 'Required question'}
+            : 'Required for completing verification. You may answer it later.'}
         </p>
       </div>
 
       <div className="mt-4">
-        {renderAnswerInput()}
+        {isSupported ? (
+          <div className="space-y-2">
+            {options.map((option) => {
+              const selected =
+                value === option.value
+
+              return (
+                <label
+                  key={String(option.value)}
+                  className={`
+                    flex cursor-pointer items-center
+                    gap-3 rounded-xl border p-4
+                    transition-colors
+                    ${selected
+                      ? 'border-orange-500 bg-orange-50'
+                      : 'border-slate-200 bg-white hover:bg-slate-50'}
+                    ${disabled
+                      ? 'cursor-not-allowed opacity-60'
+                      : ''}
+                  `}
+                >
+                  <input
+                    type="radio"
+                    name={question.question_id}
+                    value={option.value}
+                    checked={selected}
+                    onChange={() =>
+                      onChange(option.value)
+                    }
+                    disabled={disabled}
+                    className="
+                      h-4 w-4 shrink-0
+                      accent-orange-600
+                    "
+                  />
+
+                  <span className={`
+                    text-sm
+                    ${selected
+                      ? 'font-medium text-orange-800'
+                      : 'text-slate-700'}
+                  `}>
+                    {option.label}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        ) : (
+          <p className="text-sm text-red-600">
+            This question type is not supported.
+          </p>
+        )}
       </div>
 
-      {question.required === false &&
-        value !== undefined && (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange(undefined)}
-            className="
-              mt-3 text-xs font-medium
-              text-orange-600
-            "
-          >
-            Clear answer
-          </button>
-        )
-      }
+      {value === 'unknown' && answered && (
+        <div className="
+          mt-3 flex items-start gap-2
+          rounded-lg bg-amber-50 p-3
+          text-xs leading-relaxed text-amber-800
+        ">
+          <AlertCircle
+            className="h-4 w-4 shrink-0"
+          />
+
+          <p>
+            It is okay to be unsure. This finding
+            will remain pending after submission.
+          </p>
+        </div>
+      )}
+
+      {value === 'no' && answered && (
+        <div className="
+          mt-3 flex items-start gap-2
+          rounded-lg bg-slate-50 p-3
+          text-xs leading-relaxed text-slate-600
+        ">
+          <AlertCircle
+            className="h-4 w-4 shrink-0"
+          />
+
+          <p>
+            Disputing a finding does not establish
+            that the hazard has been resolved.
+          </p>
+        </div>
+      )}
+
+      {value !== undefined && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(undefined)}
+          className="
+            mt-3 text-xs font-medium
+            text-orange-600 hover:text-orange-700
+            disabled:cursor-not-allowed
+            disabled:opacity-50
+          "
+        >
+          Clear answer
+        </button>
+      )}
 
       {error && (
         <div

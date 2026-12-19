@@ -1,6 +1,11 @@
-
 import { useEffect, useRef, useState } from 'react'
-import { Image as ImageIcon, Info, RefreshCw } from 'lucide-react'
+
+import {
+  Image as ImageIcon,
+  Info,
+  RefreshCw,
+  LoaderCircle,
+} from 'lucide-react'
 
 import auditService from '../../services/auditService.js'
 
@@ -22,6 +27,29 @@ function isValidMarker(marker) {
   )
 }
 
+function isValidImageUrl(value) {
+  if (
+    typeof value !== 'string' ||
+    !value.trim()
+  ) {
+    return false
+  }
+
+  try {
+    const url = new URL(value)
+
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.hash &&
+      !url.hostname.endsWith('.invalid')
+    )
+  } catch {
+    return false
+  }
+}
+
 const markerStyles = {
   critical: 'border-red-500 bg-red-500/10',
   high: 'border-orange-500 bg-orange-500/10',
@@ -29,21 +57,49 @@ const markerStyles = {
   low: 'border-blue-500 bg-blue-500/10',
 }
 
-export default function AnnotatedRoomImage({
+function RoomImageContent({
   file,
   report,
-  hazards = [],
-  isMockMode = false,
+  hazards,
+  isMockMode,
 }) {
   const imageRef = useRef(null)
+  const mountedRef = useRef(false)
+  const refreshLockRef = useRef(false)
 
   const [remoteUrl, setRemoteUrl] = useState(
-    report?.image_access?.view_url || null
+    () => {
+      const url = report?.image_access?.view_url
+
+      return !isMockMode && isValidImageUrl(url)
+        ? url
+        : null
+    }
   )
 
-  const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
+  const [imageStatus, setImageStatus] =
+    useState('loading')
+
+  const [refreshing, setRefreshing] =
+    useState(false)
+
+  const [refreshError, setRefreshError] =
+    useState(null)
+
+  const [imageAttempt, setImageAttempt] =
+    useState(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const hasImage = isMockMode
+    ? Boolean(file)
+    : Boolean(remoteUrl)
 
   useEffect(() => {
     const image = imageRef.current
@@ -55,7 +111,7 @@ export default function AnnotatedRoomImage({
     if (isMockMode && file) {
       objectUrl = URL.createObjectURL(file)
       image.src = objectUrl
-    } else if (remoteUrl) {
+    } else if (!isMockMode && remoteUrl) {
       image.src = remoteUrl
     }
 
@@ -66,55 +122,131 @@ export default function AnnotatedRoomImage({
         URL.revokeObjectURL(objectUrl)
       }
     }
-  }, [file, remoteUrl, isMockMode])
+  }, [
+    file,
+    remoteUrl,
+    isMockMode,
+    imageAttempt,
+  ])
 
   const handleRefresh = async () => {
-    if (refreshing || isMockMode) return
+    if (refreshLockRef.current) return
 
+    setRefreshError(null)
+
+    // Retry the local image without contacting
+    // the backend in demonstration mode.
+    if (isMockMode) {
+      if (!file) return
+
+      setImageStatus('loading')
+      setImageAttempt((previous) => previous + 1)
+      return
+    }
+
+    if (
+      !report?.audit_id ||
+      !report?.object_key
+    ) {
+      setRefreshError(
+        'The original audit reference is unavailable.'
+      )
+      return
+    }
+
+    refreshLockRef.current = true
     setRefreshing(true)
 
     try {
       const latestReport =
         await auditService.getAudit(report.audit_id)
 
+      if (!mountedRef.current) return
+
       const nextUrl =
         latestReport?.image_access?.view_url
 
       if (
+        latestReport?.status !== 'success' ||
         latestReport.audit_id !== report.audit_id ||
         latestReport.object_key !== report.object_key ||
-        !nextUrl
+        !isValidImageUrl(nextUrl)
       ) {
         throw new Error('Image unavailable')
       }
 
-      setLoaded(false)
-      setFailed(false)
+      setImageStatus('loading')
+      setRemoteUrl(nextUrl)
 
-      if (nextUrl === remoteUrl && imageRef.current) {
-        imageRef.current.src = nextUrl
-      } else {
-        setRemoteUrl(nextUrl)
+      // Retry even if the returned URL is identical.
+      setImageAttempt((previous) => previous + 1)
+    } catch (failure) {
+      if (!mountedRef.current) return
+
+      setImageStatus('failed')
+
+      switch (failure?.code) {
+        case 'UNAUTHORIZED':
+        case 'AUTH_REQUIRED':
+          setRefreshError(
+            'Your session is unavailable or has expired. Sign in again to access this image.'
+          )
+          break
+
+        case 'ACCESS_DENIED':
+          setRefreshError(
+            'You do not have permission to access this image.'
+          )
+          break
+
+        case 'AUDIT_NOT_FOUND':
+        case 'IMAGE_NOT_FOUND':
+          setRefreshError(
+            'The original audit or room image could not be found.'
+          )
+          break
+
+        case 'NETWORK_ERROR':
+        case 'REQUEST_TIMEOUT':
+          setRefreshError(
+            'Unable to refresh the image. Check your connection and try again.'
+          )
+          break
+
+        case 'RATE_LIMIT_EXCEEDED':
+          setRefreshError(
+            'Too many requests. Wait before refreshing again.'
+          )
+          break
+
+        default:
+          setRefreshError(
+            'A new image access URL could not be retrieved.'
+          )
       }
-    } catch {
-      setFailed(true)
     } finally {
-      setRefreshing(false)
+      refreshLockRef.current = false
+
+      if (mountedRef.current) {
+        setRefreshing(false)
+      }
     }
   }
 
-  const hasImage = isMockMode
-    ? Boolean(file)
-    : Boolean(remoteUrl)
+  const loaded = imageStatus === 'loaded'
+  const failed = imageStatus === 'failed'
 
-  const markers = hazards
-    .map((hazard, index) => ({
-      hazard,
-      index,
-    }))
-    .filter(({ hazard }) =>
-      isValidMarker(hazard.marker)
-    )
+  const markers = isMockMode
+    ? []
+    : hazards
+        .map((hazard, index) => ({
+          hazard,
+          index,
+        }))
+        .filter(({ hazard }) =>
+          hazard.finding_status !== 'resolved' &&
+          isValidMarker(hazard.marker)
+        )
 
   return (
     <section className="
@@ -136,23 +268,24 @@ export default function AnnotatedRoomImage({
           rounded-xl bg-slate-100
         ">
           <img
+            key={imageAttempt}
             ref={imageRef}
             alt="Room submitted for safety assessment"
+            referrerPolicy="no-referrer"
             onLoad={() => {
-              setLoaded(true)
-              setFailed(false)
+              setImageStatus('loaded')
+              setRefreshError(null)
             }}
             onError={() => {
-              setLoaded(false)
-              setFailed(true)
+              setImageStatus('failed')
             }}
             className={`
               block h-auto w-full
-              ${failed ? 'hidden' : ''}
+              ${!loaded ? 'hidden' : ''}
             `}
           />
 
-          {!isMockMode && loaded && !failed &&
+          {loaded && !failed &&
             markers.map(({ hazard, index }) => {
               const marker = hazard.marker
 
@@ -189,15 +322,53 @@ export default function AnnotatedRoomImage({
         </div>
       )}
 
-      {(!hasImage || failed) && (
-        <div className="rounded-xl bg-slate-50 p-6 text-center">
-          <ImageIcon className="mx-auto mb-3 h-8 w-8 text-slate-400" />
+      {(
+        refreshing ||
+        (hasImage && imageStatus === 'loading')
+      ) && (
+        <div
+          role="status"
+          className="
+            flex items-center justify-center gap-2
+            rounded-xl bg-slate-50 p-6
+            text-sm text-slate-600
+          "
+        >
+          <LoaderCircle className="
+            h-5 w-5 animate-spin text-orange-600
+          " />
+
+          {refreshing
+            ? 'Refreshing image access...'
+            : 'Loading room image...'}
+        </div>
+      )}
+
+      {(!hasImage || failed) && !refreshing && (
+        <div className="
+          rounded-xl bg-slate-50 p-6 text-center
+        ">
+          <ImageIcon className="
+            mx-auto mb-3 h-8 w-8 text-slate-400
+          " />
 
           <p className="text-sm text-slate-500">
             Room image unavailable.
           </p>
 
-          {!isMockMode && (
+          {refreshError && (
+            <p
+              role="alert"
+              className="
+                mt-2 text-xs leading-relaxed
+                text-red-600
+              "
+            >
+              {refreshError}
+            </p>
+          )}
+
+          {(!isMockMode || file) && (
             <button
               type="button"
               disabled={refreshing}
@@ -209,7 +380,10 @@ export default function AnnotatedRoomImage({
               "
             >
               <RefreshCw className="h-4 w-4" />
-              {refreshing ? 'Refreshing...' : 'Refresh image'}
+
+              {isMockMode
+                ? 'Retry image'
+                : 'Refresh image'}
             </button>
           )}
         </div>
@@ -219,14 +393,50 @@ export default function AnnotatedRoomImage({
         mt-4 flex items-start gap-2
         rounded-xl bg-slate-50 p-3
       ">
-        <Info className="h-4 w-4 shrink-0 text-slate-500" />
+        <Info className="
+          h-4 w-4 shrink-0 text-slate-500
+        " />
 
-        <p className="text-xs leading-relaxed text-slate-600">
+        <p className="
+          text-xs leading-relaxed text-slate-600
+        ">
           {isMockMode
             ? 'Your uploaded image is displayed for reference only. Sample hazard markers are not applied to your photograph.'
-            : 'Highlighted areas are approximate visual observations. Non-visual hazards may not have image markers.'}
+            : 'Highlighted areas are approximate visual observations. Non-visual hazards may not have image markers. Image access is temporary and can be refreshed when unavailable.'}
         </p>
       </div>
     </section>
+  )
+}
+
+export default function AnnotatedRoomImage({
+  file,
+  report,
+  hazards = [],
+  isMockMode = false,
+}) {
+  const mockMode =
+    isMockMode ||
+    auditService.isMockMode() ||
+    report?.is_mock === true
+
+  const imageIdentity = JSON.stringify([
+    mockMode,
+    report?.audit_id || null,
+    report?.object_key || null,
+    report?.image_access?.view_url || null,
+    file?.name || null,
+    file?.size || null,
+    file?.lastModified || null,
+  ])
+
+  return (
+    <RoomImageContent
+      key={imageIdentity}
+      file={file}
+      report={report}
+      hazards={hazards}
+      isMockMode={mockMode}
+    />
   )
 }

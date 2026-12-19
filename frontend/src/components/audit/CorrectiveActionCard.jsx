@@ -1,4 +1,3 @@
-
 import { useId } from 'react'
 
 import {
@@ -24,6 +23,33 @@ const borderStyles = {
   low: 'border-l-blue-500',
 }
 
+const findingStatusStyles = {
+  supported: {
+    label: 'Evidence supported',
+    className: 'bg-blue-50 text-blue-700',
+  },
+
+  user_confirmed: {
+    label: 'User confirmed',
+    className: 'bg-blue-50 text-blue-700',
+  },
+
+  user_disputed: {
+    label: 'User disputed',
+    className: 'bg-orange-50 text-orange-700',
+  },
+
+  unverified: {
+    label: 'Unverified',
+    className: 'bg-amber-50 text-amber-800',
+  },
+
+  resolved: {
+    label: 'Reported as resolved',
+    className: 'bg-green-50 text-green-700',
+  },
+}
+
 export default function CorrectiveActionCard({
   hazard,
   index,
@@ -41,6 +67,21 @@ export default function CorrectiveActionCard({
   )
     ? hazard.recommendations
     : []
+
+  const findingStatus =
+    findingStatusStyles[hazard.finding_status] || {
+      label: 'Status unavailable',
+      className: 'bg-slate-100 text-slate-600',
+    }
+
+  const verificationPending =
+    hazard.verification_required === true
+
+  const isDisputed =
+    hazard.finding_status === 'user_disputed'
+
+  const isUnverified =
+    hazard.finding_status === 'unverified'
 
   return (
     <article
@@ -89,6 +130,29 @@ export default function CorrectiveActionCard({
         />
       </header>
 
+      {/* Finding status */}
+      <div className="
+        mt-4 flex flex-wrap items-center gap-2
+      ">
+        <span className={`
+          inline-flex rounded-full px-3 py-1
+          text-xs font-medium
+          ${findingStatus.className}
+        `}>
+          {findingStatus.label}
+        </span>
+
+        {verificationPending && (
+          <span className="
+            inline-flex rounded-full
+            bg-amber-50 px-3 py-1
+            text-xs font-medium text-amber-800
+          ">
+            Clarification pending
+          </span>
+        )}
+      </div>
+
       <p className="
         mt-4 text-sm leading-relaxed
         text-slate-600
@@ -115,6 +179,51 @@ export default function CorrectiveActionCard({
               : 'Prioritize urgent safety precautions. Seek qualified assistance when needed and do not attempt unsafe electrical repairs.'}
           </p>
         </div>
+      )}
+
+      {/* Verification uncertainty */}
+      {isDisputed ? (
+        <div className="
+          mt-4 flex items-start gap-2
+          rounded-xl border border-orange-200
+          bg-orange-50 p-3
+        ">
+          <Info className="
+            h-4 w-4 shrink-0 text-orange-700
+          " />
+
+          <p className="
+            text-xs leading-relaxed text-orange-800
+          ">
+            The user has disputed this observation.
+            This does not establish that the hazard
+            has been resolved. The reported severity
+            and safety recommendations remain
+            applicable to the potential hazard.
+          </p>
+        </div>
+      ) : (
+        (isUnverified || verificationPending) && (
+          <div className="
+            mt-4 flex items-start gap-2
+            rounded-xl border border-amber-200
+            bg-amber-50 p-3
+          ">
+            <Info className="
+              h-4 w-4 shrink-0 text-amber-700
+            " />
+
+            <p className="
+              text-xs leading-relaxed text-amber-800
+            ">
+              This finding remains uncertain.
+              Review the recommendations without
+              assuming that the hazard is absent
+              or resolved. Do not attempt unsafe
+              inspections to confirm it.
+            </p>
+          </div>
+        )
       )}
 
       {/* Recommendations */}
@@ -249,13 +358,14 @@ export default function CorrectiveActionCard({
 
         {hasReportedAction && (
           <p className="
-            mt-3 rounded-lg bg-green-50 p-3
+            mt-3 rounded-lg bg-slate-50 p-3
             text-xs leading-relaxed
-            text-green-800
+            text-slate-700
           ">
-            This action has been recorded for
-            reassessment. It does not establish
-            that the hazard has been resolved.
+            This action is recorded for reassessment.
+            It does not establish that the hazard
+            has been resolved or that the room
+            is safe.
           </p>
         )}
       </section>
