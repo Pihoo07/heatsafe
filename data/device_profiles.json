@@ -1,0 +1,135 @@
+{
+  "version": "1.0.0",
+  "project": "HeatSafe",
+  "profiles": [
+    {
+      "device_type": "electric_room_heater",
+      "display_name": "Electric Room Heater",
+      "energy_source": "electricity",
+      "portable_space_heater": true,
+      "combustion": false,
+      "requires_power_rating": true,
+      "applicable_rule_ids": [
+        "ELEC_001", "ELEC_002", "ELEC_003",
+        "FIRE_001", "FIRE_002", "BURN_001",
+        "DEV_001", "GEN_001"
+      ]
+    },
+    {
+      "device_type": "fan_heater",
+      "display_name": "Fan Heater",
+      "energy_source": "electricity",
+      "portable_space_heater": true,
+      "combustion": false,
+      "requires_power_rating": true,
+      "applicable_rule_ids": [
+        "ELEC_001", "ELEC_002", "ELEC_003",
+        "FIRE_001", "FIRE_002", "BURN_001",
+        "DEV_001", "GEN_001"
+      ]
+    },
+    {
+      "device_type": "radiant_heater",
+      "display_name": "Electric Radiant Heater",
+      "energy_source": "electricity",
+      "portable_space_heater": true,
+      "combustion": false,
+      "requires_power_rating": true,
+      "applicable_rule_ids": [
+        "ELEC_001", "ELEC_002", "ELEC_003",
+        "FIRE_001", "FIRE_002", "BURN_001",
+        "DEV_001", "GEN_001"
+      ]
+    },
+    {
+      "device_type": "oil_filled_radiator",
+      "display_name": "Oil-Filled Radiator",
+      "energy_source": "electricity",
+      "portable_space_heater": true,
+      "combustion": false,
+      "requires_power_rating": true,
+      "applicable_rule_ids": [
+        "ELEC_001", "ELEC_002", "ELEC_003",
+        "FIRE_001", "FIRE_002", "BURN_001",
+        "DEV_001", "GEN_001"
+      ]
+    },
+    {
+      "device_type": "electric_blanket",
+      "display_name": "Electric Blanket",
+      "energy_source": "electricity",
+      "portable_space_heater": false,
+      "combustion": false,
+      "requires_power_rating": true,
+      "applicable_rule_ids": [
+        "ELEC_001", "ELEC_003", "GEN_001"
+      ]
+    },
+    {
+      "device_type": "gas_heater",
+      "display_name": "Gas Heater",
+      "energy_source": "gas",
+      "portable_space_heater": null,
+      "combustion": true,
+      "requires_power_rating": false,
+      "applicable_rule_ids": [
+        "FIRE_001", "FIRE_002", "VENT_001",
+        "CO_002", "BURN_001", "DEV_001"
+      ]
+    },
+    {
+      "device_type": "kerosene_heater",
+      "display_name": "Kerosene Heater",
+      "energy_source": "kerosene",
+      "portable_space_heater": null,
+      "combustion": true,
+      "requires_power_rating": false,
+      "applicable_rule_ids": [
+        "FIRE_001", "FIRE_002", "VENT_001",
+        "CO_002", "BURN_001", "DEV_001"
+      ]
+    },
+    {
+      "device_type": "charcoal_brazier",
+      "display_name": "Charcoal Brazier",
+      "energy_source": "charcoal",
+      "portable_space_heater": false,
+      "combustion": true,
+      "requires_power_rating": false,
+      "applicable_rule_ids": [
+        "FIRE_001", "VENT_001", "CO_001",
+        "CO_002", "BURN_001"
+      ]
+    },
+    {
+      "device_type": "wood_stove",
+      "display_name": "Wood Stove",
+      "energy_source": "wood",
+      "portable_space_heater": false,
+      "combustion": true,
+      "requires_power_rating": false,
+      "applicable_rule_ids": [
+        "FIRE_001", "VENT_001",
+        "CO_002", "BURN_001"
+      ]
+    },
+    {
+      "device_type": "other",
+      "display_name": "Other Heating Device",
+      "energy_source": "unknown",
+      "portable_space_heater": null,
+      "combustion": null,
+      "requires_power_rating": null,
+      "applicable_rule_ids": []
+    },
+    {
+      "device_type": "unknown",
+      "display_name": "Unknown Heating Device",
+      "energy_source": "unknown",
+      "portable_space_heater": null,
+      "combustion": null,
+      "requires_power_rating": null,
+      "applicable_rule_ids": []
+    }
+  ]
+}

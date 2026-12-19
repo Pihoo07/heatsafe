@@ -6,76 +6,88 @@
   "audit_status": "awaiting_verification",
   "created_at": "2026-12-17T14:20:00Z",
   "comparison": {
-    "before": {
-      "audit_id": "audit_001",
-      "object_key": "uploads/upload_001/living_room.jpg",
-      "overall_risk": "critical",
-      "total_hazards": 3,
-      "critical": 1,
-      "high": 1,
-      "medium": 1,
-      "low": 0
-    },
-    "after": {
-      "audit_id": "audit_002",
-      "object_key": "uploads/upload_002/living_room_after.jpg",
-      "overall_risk": "high",
-      "total_hazards": 2,
-      "critical": 0,
-      "high": 1,
-      "medium": 1,
-      "low": 0
-    },
-    "changes": {
-      "addressed_hazards": 1,
-      "remaining_hazards": 1,
-      "new_hazards": 0,
-      "uncertain_hazards": 1,
-      "hazard_count_change": -1,
-      "risk_trend": "improved"
-    }
+  "before": {
+    "audit_id": "audit_001",
+    "object_key": "uploads/user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/upload_11111111111111111111111111111111/living_room.jpg",
+    "overall_risk": "critical",
+    "total_hazards": 4,
+    "critical": 1,
+    "high": 2,
+    "medium": 1,
+    "low": 0
   },
+  "after": {
+    "audit_id": "audit_002",
+    "object_key": "uploads/user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/upload_22222222222222222222222222222222/living_room_after.jpg",
+    "overall_risk": "critical",
+    "total_hazards": 4,
+    "critical": 1,
+    "high": 2,
+    "medium": 1,
+    "low": 0
+  },
+  "changes": {
+    "addressed_hazards": 0,
+    "remaining_hazards": 0,
+    "new_hazards": 0,
+    "uncertain_hazards": 4,
+    "hazard_count_change": 0,
+    "risk_trend": "undetermined"
+  }
+},
   "hazard_comparison": [
-    {
-      "previous_hazard_id": "hazard_001",
-      "current_hazard_id": null,
-      "title": "Extension board overload",
-      "previous_severity": "critical",
-      "current_severity": null,
-      "comparison_status": "addressed",
-      "evidence": [
-        "The extension board is no longer reported as being used.",
-        "Updated estimated current: 8.70 A.",
-        "Updated reported connection rating: 16 A."
-      ],
-      "message": "The previously reported overload is no longer indicated by the updated electrical information. Electrical safety is not independently verified."
-    },
-    {
-      "previous_hazard_id": "hazard_002",
-      "current_hazard_id": "hazard_004",
-      "title": "Combustible material near heater",
-      "previous_severity": "high",
-      "current_severity": "high",
-      "comparison_status": "uncertain",
-      "evidence": [
-        "The curtain appears farther from the heater.",
-        "Exact manufacturer clearance cannot be established from the image."
-      ],
-      "message": "Additional verification is required."
-    },
-    {
-      "previous_hazard_id": "hazard_003",
-      "current_hazard_id": "hazard_005",
-      "title": "Potential trip hazard",
-      "previous_severity": "medium",
-      "current_severity": "medium",
-      "comparison_status": "remaining",
-      "evidence": [
-        "A power cable still appears to cross a walking area."
-      ],
-      "message": "The potential trip hazard remains visible."
-    }
-  ],
+  {
+    "previous_hazard_id": "hazard_001",
+    "current_hazard_id": "hazard_005",
+    "title": "Extension board overload",
+    "previous_severity": "critical",
+    "current_severity": "critical",
+    "comparison_status": "uncertain",
+    "evidence": [
+      "The heater is now reported as connected to a wall socket.",
+      "Updated estimated current: 8.70 A.",
+      "Updated reported connection rating: 16 A."
+    ],
+    "message": "The connection identity and type have changed. Resolution of the previous overload cannot be established automatically."
+  },
+  {
+    "previous_hazard_id": "hazard_004",
+    "current_hazard_id": "hazard_006",
+    "title": "Unsafe heater connection",
+    "previous_severity": "high",
+    "current_severity": "high",
+    "comparison_status": "uncertain",
+    "evidence": [
+      "The heater is no longer reported as connected through an extension board."
+    ],
+    "message": "The previous finding is retained until sufficient resolution evidence is available."
+  },
+  {
+    "previous_hazard_id": "hazard_002",
+    "current_hazard_id": "hazard_007",
+    "title": "Combustible material near heater",
+    "previous_severity": "high",
+    "current_severity": "high",
+    "comparison_status": "uncertain",
+    "evidence": [
+      "The user reports moving the curtain away from the heater.",
+      "Exact manufacturer clearance cannot be established from the image."
+    ],
+    "message": "Additional verification is required."
+  },
+  {
+    "previous_hazard_id": "hazard_003",
+    "current_hazard_id": "hazard_008",
+    "title": "Potential trip hazard",
+    "previous_severity": "medium",
+    "current_severity": "medium",
+    "comparison_status": "uncertain",
+    "evidence": [
+      "A similar cable hazard appears in the updated assessment."
+    ],
+    "message": "Matching safety rules alone cannot establish that this is the same physical hazard."
+  }
+],
   "limitations": [
     "Comparisons depend on image quality and user-reported information.",
     "An addressed finding is not a professional safety certification.",
