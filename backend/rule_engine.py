@@ -470,26 +470,35 @@ def generate_clarification_questions(hazards):
         if hazard.get("verification_required") is not True:
             continue
 
+        question_text = None
+
         for rule_id in hazard.get("rule_ids", []):
-            question_text = CLARIFICATION_TEMPLATES.get(rule_id)
+            question_text = CLARIFICATION_TEMPLATES.get(
+                rule_id
+            )
 
-            if question_text is None:
-                continue
+            if question_text:
+                break
 
-            questions.append({
-                "question_id": f"question_{uuid4().hex}",
-                "hazard_id": hazard["hazard_id"],
-                "question": question_text,
-                "answer_type": "single_choice",
-                "options": [
-                    {"value": "yes", "label": "Yes"},
-                    {"value": "no", "label": "No"},
-                    {"value": "unknown", "label": "Not sure"},
-                ],
-                "required": True,
-            })
+        if not question_text:
+            question_text = (
+                "Based on your current observations, "
+                "can you confirm that this potential "
+                f"hazard is still present: {hazard['title']}?"
+            )
 
-            break
+        questions.append({
+            "question_id": f"question_{uuid4().hex}",
+            "hazard_id": hazard["hazard_id"],
+            "question": question_text,
+            "answer_type": "single_choice",
+            "options": [
+                {"value": "yes", "label": "Yes"},
+                {"value": "no", "label": "No"},
+                {"value": "unknown", "label": "Not sure"},
+            ],
+            "required": True,
+        })
 
     return questions
 

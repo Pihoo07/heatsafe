@@ -408,3 +408,74 @@ def test_empty_verification_answers():
 
     with pytest.raises(ValueError):
         process_verification_answers(audit, [])
+
+def test_fallback_clarification_question():
+    from backend.rule_engine import (
+        create_hazard,
+        generate_clarification_questions,
+    )
+
+    hazard = create_hazard("ELEC_001")
+    hazard["verification_required"] = True
+    hazard["finding_status"] = "unverified"
+
+    questions = generate_clarification_questions(
+        [hazard]
+    )
+
+    assert len(questions) == 1
+
+    question = questions[0]
+
+    assert question["hazard_id"] == hazard["hazard_id"]
+    assert hazard["title"] in question["question"]
+    assert question["required"] is True
+    assert question["answer_type"] == "single_choice"
+
+    assert [
+        option["value"]
+        for option in question["options"]
+    ] == ["yes", "no", "unknown"]
+
+
+def test_fallback_question_skips_resolved_hazard():
+    from backend.rule_engine import (
+        create_hazard,
+        generate_clarification_questions,
+    )
+
+    hazard = create_hazard("ELEC_001")
+    hazard["verification_required"] = True
+    hazard["finding_status"] = "resolved"
+
+    assert generate_clarification_questions(
+        [hazard]
+    ) == []
+
+
+def test_disputed_retained_hazard_preserves_risk():
+    from backend.rule_engine import (
+        create_hazard,
+        generate_clarification_questions,
+        apply_verification_answer,
+        calculate_overall_risk,
+    )
+
+    hazard = create_hazard("ELEC_001")
+    hazard["verification_required"] = True
+    hazard["finding_status"] = "unverified"
+
+    question = generate_clarification_questions(
+        [hazard]
+    )[0]
+
+    updated = apply_verification_answer(
+        hazard, question, "no"
+    )
+
+    assert updated["finding_status"] == "user_disputed"
+    assert updated["severity"] == "critical"
+
+    assert calculate_overall_risk(
+        [updated], assessment_complete=True
+    ) == "critical"

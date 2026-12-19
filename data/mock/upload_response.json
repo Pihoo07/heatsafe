@@ -1,7 +1,7 @@
 {
-  "upload_id": "upload_001",
+  "upload_id": "upload_11111111111111111111111111111111",
   "upload_url": "https://example.invalid/mock-upload",
-  "object_key": "uploads/upload_001/living_room.jpg",
+  "object_key": "uploads/user_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/upload_11111111111111111111111111111111/living_room.jpg",
   "expires_in": 300,
   "upload_method": "PUT",
   "headers": {

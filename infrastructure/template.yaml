@@ -1,0 +1,350 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Description: >
+  HeatSafe - AI-powered winter home safety
+  assessment backend.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+    Description: Deployment environment.
+
+  AllowedOrigin:
+    Type: String
+    Default: http://localhost:5173
+    Description: Allowed frontend origin for CORS.
+
+  BedrockModelId:
+    Type: String
+    MinLength: 1
+    Description: >
+      Bedrock multimodal model ID or inference
+      profile ID supported in the deployment region.
+
+  BedrockModelResourceArns:
+    Type: CommaDelimitedList
+    Description: >
+      Authorized Bedrock model and inference profile
+      resource ARNs required for model invocation.
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+    Timeout: 28
+    MemorySize: 512
+    Environment:
+      Variables:
+        ALLOWED_ORIGIN: !Ref AllowedOrigin
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+Resources:
+  ImageBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - !Ref AllowedOrigin
+            AllowedMethods:
+              - PUT
+              - GET
+              - HEAD
+            AllowedHeaders:
+              - Content-Type
+            ExposedHeaders:
+              - ETag
+              - x-amz-version-id
+            MaxAge: 300
+
+      Tags:
+        - Key: Project
+          Value: HeatSafe
+        - Key: Environment
+          Value: !Ref Environment
+  AuditTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: audit_id
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: audit_id
+          KeyType: HASH
+
+      SSESpecification:
+        SSEEnabled: true
+
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+
+      Tags:
+        - Key: Project
+          Value: HeatSafe
+        - Key: Environment
+          Value: !Ref Environment
+
+  HeatSafeUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub heatsafe-${Environment}-users
+
+      UsernameAttributes:
+        - email
+
+      AutoVerifiedAttributes:
+        - email
+
+      UsernameConfiguration:
+        CaseSensitive: false
+
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false
+
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 8
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 7
+
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+      MfaConfiguration: 'OFF'
+
+      UserPoolTags:
+        Project: HeatSafe
+        Environment: !Ref Environment
+
+  HeatSafeUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub heatsafe-${Environment}-frontend
+
+      UserPoolId: !Ref HeatSafeUserPool
+
+      GenerateSecret: false
+
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+
+      PreventUserExistenceErrors: ENABLED
+
+      EnableTokenRevocation: true
+
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 7
+
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+
+  HeatSafeApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Environment
+
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AllowedOrigin
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        MaxAge: 300
+
+      Auth:
+        DefaultAuthorizer: CognitoAuthorizer
+        Authorizers:
+          CognitoAuthorizer:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${HeatSafeUserPool}"
+              audience:
+                - !Ref HeatSafeUserPoolClient
+
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 10
+        ThrottlingRateLimit: 5
+
+      Tags:
+        Project: HeatSafe
+        Environment: !Ref Environment
+
+  HeatSafeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub heatsafe-${Environment}-backend
+
+      CodeUri: ../.aws-sam/heatsafe-package/
+      Handler: backend.app.lambda_handler
+
+      MemorySize: 1024
+
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref ImageBucket
+          DYNAMODB_TABLE_NAME: !Ref AuditTable
+
+      Tags:
+        Project: HeatSafe
+        Environment: !Ref Environment
+
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Sid: HeatSafeImageAccess
+              Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+                - s3:GetObjectVersion
+              Resource: !Sub "${ImageBucket.Arn}/uploads/*"
+
+            - Sid: HeatSafeAuditAccess
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource: !GetAtt AuditTable.Arn
+
+            - Sid: HeatSafeBedrockAccess
+              Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+              Resource: !Ref BedrockModelResourceArns
+
+      Events:
+        HealthRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /health
+            Method: GET
+            PayloadFormatVersion: '2.0'
+            Auth:
+              Authorizer: NONE
+
+        UploadUrlRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /upload-url
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        AuditRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /audit
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        VerifyRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /verify
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        ReassessRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /reassess
+            Method: POST
+            PayloadFormatVersion: '2.0'
+
+        GetAuditRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HeatSafeApi
+            Path: /audit/{audit_id}
+            Method: GET
+            PayloadFormatVersion: '2.0'
+
+  HeatSafeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/heatsafe-${Environment}-backend
+      RetentionInDays: 7
+
+Outputs:
+  ApiBaseUrl:
+    Description: HeatSafe API Gateway base URL
+    Value: !Sub "https://${HeatSafeApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/${Environment}"
+
+  AwsRegion:
+    Description: AWS deployment region
+    Value: !Ref AWS::Region
+
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID
+    Value: !Ref HeatSafeUserPool
+
+  CognitoAppClientId:
+    Description: Cognito frontend application client ID
+    Value: !Ref HeatSafeUserPoolClient
+
+  ImageBucketName:
+    Description: Private image storage bucket
+    Value: !Ref ImageBucket
+
+  AuditTableName:
+    Description: DynamoDB audit table
+    Value: !Ref AuditTable
+
+  LambdaFunctionName:
+    Description: HeatSafe backend Lambda function
+    Value: !Ref HeatSafeFunction
+
+  BedrockModel:
+    Description: Configured Bedrock model identifier
+    Value: !Ref BedrockModelId

@@ -23,6 +23,7 @@ from backend.reassessment import (
 from backend.bedrock_service import (
     analyze_room_image,
     BedrockAnalysisError,
+    InvalidImageError,
 )
 
 from backend.storage import (
@@ -508,6 +509,50 @@ def validate_heating_devices(devices):
                 "Invalid connection type.",
             )
 
+        electric_device_types = {
+            "electric_room_heater",
+            "fan_heater",
+            "radiant_heater",
+            "oil_filled_radiator",
+            "electric_blanket",
+        }
+
+        combustion_device_types = {
+            "gas_heater",
+            "kerosene_heater",
+            "charcoal_brazier",
+            "wood_stove",
+        }
+
+        if (
+            device_type in electric_device_types
+            and connection_type == "not_applicable"
+        ):
+            raise APIError(
+                400,
+                "INVALID_REQUEST",
+                "Electric heating devices require "
+                "an electrical connection type.",
+            )
+
+        if device_type in combustion_device_types:
+            if connection_type != "not_applicable":
+                raise APIError(
+                    400,
+                    "INVALID_REQUEST",
+                    "Fuel-burning heating devices must "
+                    "use a non-applicable electrical "
+                    "connection type.",
+                )
+
+            if device["power_watts"] is not None:
+                raise APIError(
+                    400,
+                    "INVALID_REQUEST",
+                    "Electrical power must be null "
+                    "for fuel-burning heating devices.",
+                )
+
         connection_id = device["connection_id"]
 
         if connection_id is not None:
@@ -744,6 +789,10 @@ def is_assessment_complete(data, electrical_analysis, visual_analysis):
     ):
         return False
 
+    for connection in data["electrical"]["connections"]:
+        if connection["connection_type"] == "unknown":
+            return False
+
     combustion_types = {
         "gas_heater",
         "kerosene_heater",
@@ -756,6 +805,19 @@ def is_assessment_complete(data, electrical_analysis, visual_analysis):
 
         if device_type in ("unknown", "other"):
             return False
+
+        if device_type not in combustion_types:
+            if device["connection_type"] in (
+                "unknown",
+                "not_applicable",
+            ):
+                return False
+
+            if device["connection_id"] is None:
+                return False
+
+            if device["power_watts"] is None:
+                return False
 
         if device["used_while_sleeping"] is None:
             return False
@@ -799,9 +861,35 @@ def build_assessment(data):
         data["object_key"]
     )
 
-    visual_analysis = analyze_room_image(
-        uploaded_image["bytes"]
-    )
+    try:
+        visual_analysis = analyze_room_image(
+            uploaded_image["bytes"]
+        )
+
+    except InvalidImageError as exc:
+        raise APIError(
+            400,
+            "INVALID_FILE",
+            "The uploaded image is invalid or unsupported.",
+        ) from exc
+
+    except BedrockAnalysisError:
+        logger.warning(
+            "Visual analysis unavailable. "
+            "Continuing with rule-based assessment."
+        )
+
+        visual_analysis = {
+            "image_quality": "unusable",
+            "observations": [],
+            "limitations": [
+                "AI visual analysis could not be completed. "
+                "The assessment is based only on supplied "
+                "device information, electrical calculations "
+                "and applicable safety rules. "
+                "Visual hazards have not been assessed."
+            ],
+        }
 
     electrical_analysis = analyze_electrical(
         data["heating_devices"],
@@ -833,8 +921,8 @@ def build_assessment(data):
     return assessment
 
 def handle_audit(event):
-    user_id = get_authenticated_user(event)
     """Process and store an initial safety audit."""
+    user_id = get_authenticated_user(event)
 
     data = parse_request_body(event)
 
@@ -868,11 +956,6 @@ def handle_audit(event):
 
     return json_response(200, response)
 
-    response = dict(audit)
-
-    response.pop("assessment_complete", None)
-
-    return json_response(200, response)
 
 def handle_verify(event):
     user_id = get_authenticated_user(event)

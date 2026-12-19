@@ -279,3 +279,95 @@ def test_visual_hazard_not_automatically_resolved():
     original["hazards"][0]["rule_ids"] = ["FIRE_001"]
 
     assert evaluate_resolution_evidence(original, updated) == {}
+
+def test_similar_hazard_identity_remains_uncertain():
+    from backend.rule_engine import create_hazard
+    from backend.reassessment import (
+        compare_hazards,
+        prepare_updated_assessment,
+    )
+
+    previous = create_hazard("FIRE_001")
+    current = create_hazard("FIRE_001")
+
+    original_audit = {
+        "hazards": [previous],
+    }
+
+    new_assessment = {
+        "hazards": [current],
+        "assessment_complete": True,
+        "limitations": [],
+    }
+
+    reassessment = {
+        "comparisons": compare_hazards(
+            [previous], [current]
+        ),
+    }
+
+    updated = prepare_updated_assessment(
+        original_audit,
+        new_assessment,
+        reassessment,
+    )
+
+    comparison = reassessment["comparisons"][0]
+
+    assert comparison["status"] == "uncertain"
+    assert updated["overall_risk"] == "high"
+    assert len(updated["hazards"]) == 2
+    assert updated["audit_status"] == "awaiting_verification"
+
+
+def test_retained_electrical_hazard_has_question():
+    from backend.rule_engine import create_hazard
+    from backend.reassessment import (
+        compare_hazards,
+        prepare_updated_assessment,
+    )
+
+    previous = create_hazard("ELEC_001")
+
+    original_audit = {
+        "hazards": [previous],
+    }
+
+    new_assessment = {
+        "hazards": [],
+        "assessment_complete": False,
+        "limitations": [],
+    }
+
+    reassessment = {
+        "comparisons": compare_hazards(
+            [previous], []
+        ),
+    }
+
+    updated = prepare_updated_assessment(
+        original_audit,
+        new_assessment,
+        reassessment,
+    )
+
+    retained = updated["hazards"][0]
+    comparison = reassessment["comparisons"][0]
+
+    assert retained["hazard_id"] != previous["hazard_id"]
+    assert retained["marker"] is None
+    assert retained["verification_required"] is True
+    assert retained["severity"] == "critical"
+
+    assert comparison["status"] == "uncertain"
+    assert comparison["retained_hazard_id"] == retained["hazard_id"]
+
+    assert updated["overall_risk"] == "critical"
+    assert updated["audit_status"] == "awaiting_verification"
+
+    assert len(updated["clarification_questions"]) == 1
+
+    assert (
+        updated["clarification_questions"][0]["hazard_id"]
+        == retained["hazard_id"]
+    )

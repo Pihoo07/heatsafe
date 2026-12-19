@@ -4,6 +4,7 @@ import json
 import os
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from io import BytesIO
@@ -22,6 +23,8 @@ BEDROCK_MODEL_ID = os.getenv("BEDROCK_MODEL_ID")
 class BedrockAnalysisError(Exception):
     """Raised when Bedrock image analysis fails."""
 
+class InvalidImageError(BedrockAnalysisError):
+    """Raised when an uploaded image is invalid."""
 
 def get_bedrock_client():
     """Create a Bedrock Runtime client when needed."""
@@ -29,6 +32,14 @@ def get_bedrock_client():
     return boto3.client(
         "bedrock-runtime",
         region_name=AWS_REGION,
+        config=Config(
+            connect_timeout=3,
+            read_timeout=18,
+            retries={
+                "total_max_attempts": 1,
+                "mode": "standard",
+            },
+        ),
     )
 
 SYSTEM_PROMPT = """
@@ -118,13 +129,13 @@ def preprocess_image(image_bytes):
     """Validate and normalize an image for Bedrock."""
 
     if not isinstance(image_bytes, bytes):
-        raise BedrockAnalysisError("Invalid image data.")
+        raise InvalidImageError("Invalid image data.")
 
     if not image_bytes:
-        raise BedrockAnalysisError("Image is empty.")
+        raise InvalidImageError("Image is empty.")
 
     if len(image_bytes) > MAX_IMAGE_BYTES:
-        raise BedrockAnalysisError(
+        raise InvalidImageError(
             "Image exceeds the 5 MB size limit."
         )
 
@@ -132,17 +143,17 @@ def preprocess_image(image_bytes):
         with Image.open(BytesIO(image_bytes)) as image:
 
             if image.format not in SUPPORTED_IMAGE_FORMATS:
-                raise BedrockAnalysisError(
+                raise InvalidImageError(
                     "Unsupported image format."
                 )
 
             if image.width * image.height > MAX_IMAGE_PIXELS:
-                raise BedrockAnalysisError(
+                raise InvalidImageError(
                     "Image dimensions are too large."
                 )
 
             if getattr(image, "is_animated", False):
-                raise BedrockAnalysisError(
+                raise InvalidImageError(
                     "Animated images are not supported."
                 )
 
@@ -176,7 +187,7 @@ def preprocess_image(image_bytes):
         OSError,
         ValueError,
     ) as exc:
-        raise BedrockAnalysisError(
+        raise InvalidImageError(
             "Invalid or corrupted image."
         ) from exc
 

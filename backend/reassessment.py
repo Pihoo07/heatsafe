@@ -371,6 +371,12 @@ def build_reassessment_response(
         if len(current_ids) == 1:
             current = current_hazards.get(current_ids[0])
 
+        if item["status"] == "uncertain":
+            retained_id = item.get("retained_hazard_id")
+
+            if retained_id:
+                current = current_hazards.get(retained_id)
+
         status = status_map[item["status"]]
 
         if len(current_ids) > 1:
@@ -550,6 +556,15 @@ def prepare_updated_assessment(
         if lower_severity and item["status"] != "resolved":
             item["status"] = "uncertain"
 
+        if item["status"] == "persistent":
+            item["status"] = "uncertain"
+            item["reason"] = (
+                "A similar hazard was detected again, "
+                "but matching safety rules alone cannot "
+                "establish that it is the same physical "
+                "hazard."
+            )
+
         if item["status"] != "uncertain":
             continue
 
@@ -569,6 +584,7 @@ def prepare_updated_assessment(
         ]
 
         hazards.append(retained)
+        item["retained_hazard_id"] = retained["hazard_id"]
 
     hazards.sort(
         key=lambda hazard: SEVERITY_ORDER.get(

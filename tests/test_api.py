@@ -1096,3 +1096,275 @@ def test_lambda_reassessment_transaction_conflict():
     result = json.loads(response["body"])
 
     assert result["error_code"] == "AUDIT_CONFLICT"
+
+def make_validation_test_device():
+    return {
+        "device_id": "device_001",
+        "device_type": "electric_room_heater",
+        "device_name": "Room Heater",
+        "power_watts": 2000,
+        "quantity": 1,
+        "connection_type": "wall_socket",
+        "connection_id": "connection_001",
+        "used_while_sleeping": False,
+    }
+
+
+def test_electric_heater_rejects_non_applicable_connection():
+    import pytest
+    from backend.app import APIError, validate_heating_devices
+
+    device = make_validation_test_device()
+    device["connection_type"] = "not_applicable"
+    device["connection_id"] = None
+
+    with pytest.raises(APIError):
+        validate_heating_devices([device])
+
+
+def test_combustion_heater_rejects_electrical_connection():
+    import pytest
+    from backend.app import APIError, validate_heating_devices
+
+    device = make_validation_test_device()
+    device["device_type"] = "gas_heater"
+    device["power_watts"] = None
+
+    with pytest.raises(APIError):
+        validate_heating_devices([device])
+
+
+def test_combustion_heater_rejects_electrical_power():
+    import pytest
+    from backend.app import APIError, validate_heating_devices
+
+    device = make_validation_test_device()
+    device["device_type"] = "gas_heater"
+    device["connection_type"] = "not_applicable"
+    device["connection_id"] = None
+
+    with pytest.raises(APIError):
+        validate_heating_devices([device])
+
+
+def test_valid_combustion_heater_accepted():
+    from backend.app import validate_heating_devices
+
+    device = make_validation_test_device()
+    device["device_type"] = "gas_heater"
+    device["connection_type"] = "not_applicable"
+    device["connection_id"] = None
+    device["power_watts"] = None
+
+    validate_heating_devices([device])
+
+
+def test_incomplete_electrical_device_information():
+    from backend.app import is_assessment_complete
+
+    incomplete_fields = {
+        "connection_type": "unknown",
+        "connection_id": None,
+        "power_watts": None,
+    }
+
+    for field, value in incomplete_fields.items():
+        device = make_validation_test_device()
+        device[field] = value
+
+        data = {
+            "heating_devices": [device],
+            "electrical": {
+                "connections": [
+                    {"connection_type": "wall_socket"}
+                ]
+            },
+        }
+
+        assert is_assessment_complete(
+            data,
+            {"status": "completed"},
+            {"image_quality": "clear"},
+        ) is False
+
+
+def test_unknown_connection_prevents_complete_assessment():
+    from backend.app import is_assessment_complete
+
+    data = {
+        "heating_devices": [
+            make_validation_test_device()
+        ],
+        "electrical": {
+            "connections": [
+                {"connection_type": "unknown"}
+            ]
+        },
+    }
+
+    assert is_assessment_complete(
+        data,
+        {"status": "completed"},
+        {"image_quality": "clear"},
+    ) is False
+
+
+def test_known_electrical_information_allows_completeness():
+    from backend.app import is_assessment_complete
+
+    data = {
+        "heating_devices": [
+            make_validation_test_device()
+        ],
+        "electrical": {
+            "connections": [
+                {"connection_type": "wall_socket"}
+            ]
+        },
+    }
+
+    assert is_assessment_complete(
+        data,
+        {"status": "completed"},
+        {"image_quality": "clear"},
+    ) is True
+
+def make_ai_fallback_test_data():
+    return {
+        "object_key": "test-image.jpg",
+        "heating_devices": [
+            make_validation_test_device()
+        ],
+        "electrical": {
+            "supply_voltage": 230,
+            "connections": [
+                {
+                    "connection_id": "connection_001",
+                    "connection_type": "wall_socket",
+                    "rated_current_amps": 16,
+                    "other_connected_devices": [],
+                }
+            ],
+        },
+        "ventilation": {
+            "windows_present": True,
+            "windows_open": True,
+            "exhaust_fan_present": False,
+            "room_closed_during_heating": False,
+            "carbon_monoxide_alarm_present": True,
+        },
+    }
+
+
+def test_ai_failure_preserves_electrical_overload():
+    from unittest.mock import patch
+    from backend.app import build_assessment
+    from backend.bedrock_service import BedrockAnalysisError
+
+    data = make_ai_fallback_test_data()
+
+    data["electrical"]["connections"][0][
+        "rated_current_amps"
+    ] = 6
+
+    with patch(
+        "backend.app.retrieve_uploaded_image",
+        return_value={
+            "bytes": b"mock-image",
+            "version_id": "version_001",
+        },
+    ), patch(
+        "backend.app.analyze_room_image",
+        side_effect=BedrockAnalysisError("Unavailable"),
+    ):
+        result = build_assessment(data)
+
+    assert result["overall_risk"] == "critical"
+    assert result["assessment_complete"] is False
+
+    assert any(
+        "ELEC_001" in hazard["rule_ids"]
+        for hazard in result["hazards"]
+    )
+
+
+def test_ai_failure_without_hazards_is_undetermined():
+    from unittest.mock import patch
+    from backend.app import build_assessment
+    from backend.bedrock_service import BedrockAnalysisError
+
+    data = make_ai_fallback_test_data()
+
+    with patch(
+        "backend.app.retrieve_uploaded_image",
+        return_value={
+            "bytes": b"mock-image",
+            "version_id": "version_001",
+        },
+    ), patch(
+        "backend.app.analyze_room_image",
+        side_effect=BedrockAnalysisError("Unavailable"),
+    ):
+        result = build_assessment(data)
+
+    assert result["overall_risk"] == "undetermined"
+    assert result["assessment_complete"] is False
+    assert result["hazards"] == []
+
+
+def test_ai_failure_reports_explicit_limitation():
+    from unittest.mock import patch
+    from backend.app import build_assessment
+    from backend.bedrock_service import BedrockAnalysisError
+
+    data = make_ai_fallback_test_data()
+
+    with patch(
+        "backend.app.retrieve_uploaded_image",
+        return_value={
+            "bytes": b"mock-image",
+            "version_id": "version_001",
+        },
+    ), patch(
+        "backend.app.analyze_room_image",
+        side_effect=BedrockAnalysisError("Unavailable"),
+    ):
+        result = build_assessment(data)
+
+    assert any(
+        "AI visual analysis could not be completed"
+        in limitation
+        for limitation in result["limitations"]
+    )
+
+    assert result["image_version_id"] == "version_001"
+
+
+def test_invalid_image_does_not_trigger_fallback():
+    import pytest
+    from unittest.mock import patch
+    from backend.app import APIError, build_assessment
+    from backend.bedrock_service import InvalidImageError
+
+    data = make_ai_fallback_test_data()
+
+    with patch(
+        "backend.app.retrieve_uploaded_image",
+        return_value={
+            "bytes": b"corrupted-image",
+            "version_id": "version_001",
+        },
+    ), patch(
+        "backend.app.analyze_room_image",
+        side_effect=InvalidImageError("Corrupted image"),
+    ), patch(
+        "backend.app.analyze_electrical"
+    ) as mock_electrical:
+
+        with pytest.raises(APIError) as exc_info:
+            build_assessment(data)
+
+        assert exc_info.value.status_code == 400
+        assert exc_info.value.code == "INVALID_FILE"
+
+        mock_electrical.assert_not_called()
