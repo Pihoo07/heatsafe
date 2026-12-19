@@ -1,29 +1,118 @@
 
+import { lazy, Suspense } from 'react'
+
 import {
   BrowserRouter,
   Routes,
   Route,
 } from 'react-router-dom'
 
-import AppLayout from './components/layout/AppLayout'
-import ScrollToTop from './components/layout/ScrollToTop'
+import { LoaderCircle } from 'lucide-react'
 
-import AuditLayout from './components/audit/AuditLayout'
-import AuditRouteGuard from './components/audit/AuditRouteGuard'
+import AppLayout from './components/layout/AppLayout.jsx'
+import ScrollToTop from './components/layout/ScrollToTop.jsx'
 
-import HomePage from './pages/HomePage'
-import AboutPage from './pages/AboutPage'
-import UploadPage from './pages/UploadPage'
-import QuestionnairePage from './pages/QuestionnairePage'
-import AnalyzingPage from './pages/AnalyzingPage'
-import ResultsPage from './pages/ResultsPage'
-import VerificationPage from './pages/VerificationPage'
-import CorrectiveActionsPage from './pages/CorrectiveActionsPage'
-import ReassessmentPage from './pages/ReassessmentPage'
-import ComparisonPage from './pages/ComparisonPage'
-import NotFoundPage from './pages/NotFoundPage'
+import AuditLayout from './components/audit/AuditLayout.jsx'
+import AuditRouteGuard from './components/audit/AuditRouteGuard.jsx'
+import AuthRouteGuard from './components/auth/AuthRouteGuard.jsx'
 
-function App() {
+// Keep the landing page immediately available.
+import HomePage from './pages/HomePage.jsx'
+
+// Public pages
+const AboutPage = lazy(
+  () => import('./pages/AboutPage.jsx')
+)
+
+const NotFoundPage = lazy(
+  () => import('./pages/NotFoundPage.jsx')
+)
+
+// Authentication pages
+const LoginPage = lazy(
+  () => import('./pages/LoginPage.jsx')
+)
+
+const RegisterPage = lazy(
+  () => import('./pages/RegisterPage.jsx')
+)
+
+const VerifyEmailPage = lazy(
+  () => import('./pages/VerifyEmailPage.jsx')
+)
+
+// Audit workflow pages
+const UploadPage = lazy(
+  () => import('./pages/UploadPage.jsx')
+)
+
+const QuestionnairePage = lazy(
+  () => import('./pages/QuestionnairePage.jsx')
+)
+
+const AnalyzingPage = lazy(
+  () => import('./pages/AnalyzingPage.jsx')
+)
+
+const ResultsPage = lazy(
+  () => import('./pages/ResultsPage.jsx')
+)
+
+const VerificationPage = lazy(
+  () => import('./pages/VerificationPage.jsx')
+)
+
+const CorrectiveActionsPage = lazy(
+  () => import('./pages/CorrectiveActionsPage.jsx')
+)
+
+const ReassessmentPage = lazy(
+  () => import('./pages/ReassessmentPage.jsx')
+)
+
+const ComparisonPage = lazy(
+  () => import('./pages/ComparisonPage.jsx')
+)
+
+/*
+ * Lightweight loading state displayed while
+ * a route's JavaScript chunk is being loaded.
+ */
+function PageLoader() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-[420px] flex-col items-center justify-center bg-slate-50 px-6 py-16"
+    >
+      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-orange-100 bg-orange-50">
+        <LoaderCircle className="h-8 w-8 animate-spin text-orange-500" />
+      </div>
+
+      <p className="mt-5 text-base font-semibold text-slate-800">
+        Loading HeatSafe...
+      </p>
+
+      <p className="mt-2 text-center text-sm text-slate-500">
+        Please wait while we prepare your page.
+      </p>
+    </div>
+  )
+}
+
+/*
+ * Apply a loading boundary to individual pages
+ * without replacing the navbar or audit layout.
+ */
+function LazyPage({ children }) {
+  return (
+    <Suspense fallback={<PageLoader />}>
+      {children}
+    </Suspense>
+  )
+}
+
+export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
@@ -31,6 +120,7 @@ function App() {
       <Routes>
         <Route element={<AppLayout />}>
 
+          {/* Public pages */}
           <Route
             index
             element={<HomePage />}
@@ -38,58 +128,144 @@ function App() {
 
           <Route
             path="about"
-            element={<AboutPage />}
+            element={
+              <LazyPage>
+                <AboutPage />
+              </LazyPage>
+            }
           />
 
-          <Route element={<AuditLayout />}>
-            <Route element={<AuditRouteGuard />}>
+          {/* Authentication pages */}
+          <Route
+            path="login"
+            element={
+              <LazyPage>
+                <LoginPage />
+              </LazyPage>
+            }
+          />
 
-              <Route
-                path="audit"
-                element={<UploadPage />}
-              />
+          <Route
+            path="register"
+            element={
+              <LazyPage>
+                <RegisterPage />
+              </LazyPage>
+            }
+          />
 
-              <Route
-                path="audit/details"
-                element={<QuestionnairePage />}
-              />
+          <Route
+            path="verify-email"
+            element={
+              <LazyPage>
+                <VerifyEmailPage />
+              </LazyPage>
+            }
+          />
 
-              <Route
-                path="audit/analyzing"
-                element={<AnalyzingPage />}
-              />
+          {/* Authentication-protected audit workflow */}
+          <Route element={<AuthRouteGuard />}>
 
-              <Route
-                path="audit/results"
-                element={<ResultsPage />}
-              />
+            <Route
+              path="audit"
+              element={<AuditLayout />}
+            >
 
-              <Route
-                path="audit/verify"
-                element={<VerificationPage />}
-              />
+              {/* Audit workflow prerequisite protection */}
+              <Route element={<AuditRouteGuard />}>
 
-              <Route
-                path="audit/actions"
-                element={<CorrectiveActionsPage />}
-              />
+                {/* Step 1: Room image upload */}
+                <Route
+                  index
+                  element={
+                    <LazyPage>
+                      <UploadPage />
+                    </LazyPage>
+                  }
+                />
 
-              <Route
-                path="audit/reassess"
-                element={<ReassessmentPage />}
-              />
+                {/* Step 2: Safety questionnaire */}
+                <Route
+                  path="details"
+                  element={
+                    <LazyPage>
+                      <QuestionnairePage />
+                    </LazyPage>
+                  }
+                />
 
-              <Route
-                path="audit/comparison"
-                element={<ComparisonPage />}
-              />
+                {/* Step 3: AI analysis */}
+                <Route
+                  path="analyzing"
+                  element={
+                    <LazyPage>
+                      <AnalyzingPage />
+                    </LazyPage>
+                  }
+                />
 
+                {/* Step 4: Audit results */}
+                <Route
+                  path="results"
+                  element={
+                    <LazyPage>
+                      <ResultsPage />
+                    </LazyPage>
+                  }
+                />
+
+                {/* Step 5: Verification */}
+                <Route
+                  path="verify"
+                  element={
+                    <LazyPage>
+                      <VerificationPage />
+                    </LazyPage>
+                  }
+                />
+
+                {/* Step 6: Corrective actions */}
+                <Route
+                  path="actions"
+                  element={
+                    <LazyPage>
+                      <CorrectiveActionsPage />
+                    </LazyPage>
+                  }
+                />
+
+                {/* Step 7: Reassessment */}
+                <Route
+                  path="reassess"
+                  element={
+                    <LazyPage>
+                      <ReassessmentPage />
+                    </LazyPage>
+                  }
+                />
+
+                {/* Step 8: Safety comparison */}
+                <Route
+                  path="comparison"
+                  element={
+                    <LazyPage>
+                      <ComparisonPage />
+                    </LazyPage>
+                  }
+                />
+
+              </Route>
             </Route>
           </Route>
 
+          {/* Not found */}
           <Route
             path="*"
-            element={<NotFoundPage />}
+            element={
+              <LazyPage>
+                <NotFoundPage />
+              </LazyPage>
+            }
           />
 
         </Route>
@@ -97,5 +273,3 @@ function App() {
     </BrowserRouter>
   )
 }
-
-export default App

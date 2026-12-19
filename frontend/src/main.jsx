@@ -4,13 +4,13 @@ import { createRoot } from 'react-dom/client'
 
 import './index.css'
 
-import App from './App.jsx'
-import AuditProvider from './context/AuditProvider.jsx'
+import AuthProvider from './context/AuthProvider.jsx'
+import SessionScopedApp from './components/auth/SessionScopedApp.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <AuditProvider>
-      <App />
-    </AuditProvider>
-  </StrictMode>,
+    <AuthProvider>
+      <SessionScopedApp />
+    </AuthProvider>
+  </StrictMode>
 )
